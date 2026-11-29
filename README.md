@@ -1,13 +1,23 @@
 # 7z-bin ![NPM Version](https://img.shields.io/npm/v/7z-bin?link=https%3A%2F%2Fwww.npmjs.com%2Fpackage%2F7z-bin)
 
+English | [简体中文](./README.zh-CN.md)
+
 7z-bin contains full featured 7-Zip precompiled binaries, which means `7z.exe` and `7zz`.
 
-As this package will contain `7z.exe`, `7z.dll` and `7zz`, it means its size is larger than any other packages containing `7za`, please refer to the [Defferences](#differences-between-7zz-and-7za) section below before using, to consider to choose this package or other packages like [`7zip-bin`](https://github.com/develar/7zip-bin) within smaller size `7za` binaries.
+As this package will contain `7z.exe`, `7z.dll` and `7zz`, it means its size is larger than any other packages containing `7za`, please refer to the [Differences](#differences-between-7zz-and-7za) section below before using, to consider to choose this package or other packages like [`7zip-bin`](https://github.com/develar/7zip-bin) within smaller size `7za` binaries.
 
 ## Environment Variables
 
-- `USE_SYSTEM_7Z`: set to use `7z` from current system instead of the binaries in this packages.
-- `SZ_COMPRESSION_LEVEL`: set the compression level for 7z archive. The default value is `9`.
+The package reads only `USE_SYSTEM_7Z`, compared with strict equality: `process.env.USE_SYSTEM_7Z === "true"`.
+
+| Variable | Type | Default | Effective value | Effect |
+| :--- | :--- | :--- | :--- | :--- |
+| `USE_SYSTEM_7Z` | string | unset (`undefined`) | `"true"` | `path7z` returns `"7z"`; anything else returns the absolute path of the bundled binary |
+
+- Evaluated once at module load (`export const path7z = getPath()`); changing `process.env` afterwards does not affect an already imported `path7z`.
+- When it applies, `path7z` is a command name rather than an absolute path, so `PATH` must resolve `7z`; `path7x` is unaffected.
+
+The `SZ_` variables used by `7x.sh` play no part in this check; see [7x.sh](#7xsh).
 
 ## Package Version
 
@@ -20,8 +30,6 @@ As this package will contain `7z.exe`, `7z.dll` and `7zz`, it means its size is 
 | 7z-bin@0.0.2             | 7-Zip@24.05 (2024-05-14) |
 
 The changelogs of `7-Zip`, please refer to [7-Zip ChangeLog / History](https://www.7-zip.org/history.txt) and also [7-Zip](https://www.7-zip.org/) website.
-
-
 
 ## Differences between `7zz` and `7za`
 
@@ -45,17 +53,71 @@ Supported formats:
 - Packing / unpacking: 7z, xz, ZIP, GZIP, BZIP2 and TAR
 - Unpacking only: lzma, CAB, ZSTD.
 
+## Migrating from 7zip-bin
+
+This repository is forked from [`7zip-bin`](https://github.com/develar/7zip-bin), but the two packages do not ship the same binary: `7zip-bin` contains the standalone `7za`, while this package contains the full featured `7z` / `7zz`. It is larger (about 36 MB unpacked for all platforms, against about 12 MB for `7zip-bin`), but supports more formats and features.
+
+Migration only requires changing the dependency name and the import name; call sites stay the same:
+
+```diff
+- const { path7za } = require("7zip-bin")
++ const { path7z } = require("7z-bin")
+```
+
+Names and environment variables:
+
+| `7zip-bin` | `7z-bin` | Notes |
+| :--- | :--- | :--- |
+| `path7za` | `path7z` | only the new name is exported, no alias is kept |
+| `path7x` | `path7x` | unchanged, still points at `7x.sh` |
+| `USE_SYSTEM_7ZA` | `USE_SYSTEM_7Z` | use the system `7z` from `PATH` |
+| `SZA_PATH` | `SZ_PATH` | the 7-Zip program `7x.sh` runs |
+| `SZA_ARCHIVE_TYPE` | `SZ_ARCHIVE_TYPE` | defaults to `xz` |
+| `SZA_COMPRESSION_LEVEL` | `SZ_COMPRESSION_LEVEL` | defaults to `9` |
+
+## 7x.sh
+
+`7x.sh` is a script file inherited from `7zip-bin` that uses 7-Zip as a pipe filter: no intermediate file, stdin in, stdout out. Without arguments it compresses stdin (xz by default); with `-d` it decompresses stdin to stdout.
+
+```bash
+# compress: directory → tar stream → xz stream
+tar -cf - ./app | SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh > app.tar.xz
+
+# decompress: xz stream → tar stream → directory
+SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh -d < app.tar.xz | tar -xf -
+```
+
+It reads three environment variables:
+
+| Variable | Default | Effect |
+| :--- | :--- | :--- |
+| `SZ_PATH` | `7z` | the 7-Zip program to run; an absolute path is recommended, because it does not fall back to this package's `path7z` |
+| `SZ_ARCHIVE_TYPE` | `xz` | output container type, passed as `-t` |
+| `SZ_COMPRESSION_LEVEL` | `9` | compression level, passed as `-mx` |
+
+These three variables only affect `7x.sh` and have no effect on archives created by calling `path7z` directly — pass `-mx` yourself in that case.
+
+The script runs only on Unix-like systems (bash required), recognizes only `-d` as a switch, and discards stderr, so a failure is visible only through the exit code. The source is `src/7x.sh`; it is copied to `dist/7x.sh` at build time and exported as `path7x`.
+
 ## Automated binary updates
 
-The **Update 7-Zip binaries** GitHub Actions workflow runs daily at 03:17 UTC
+The **Update 7-Zip binaries** GitHub Actions workflow runs daily at 00:00 UTC
 and can also be started manually from the Actions tab. It always checks out the
 default branch and creates or updates a single `automation/update-7zip` pull
 request; it never pushes updates directly to the default branch.
 
 The workflow uses Node.js 24 and Ubuntu archive tools to retrieve the latest
 stable release from [ip7z/7zip](https://github.com/ip7z/7zip/releases). All ten
-Windows, macOS and Linux architecture targets must be present. The macOS
-universal archive is downloaded once and installed in both architecture folders.
+Windows, macOS and Linux architecture targets must be present, and every platform
+archive in the release must be claimed by a target: an unrecognized architecture
+archive fails the run instead of being silently ignored. Since 7-Zip 26.06 macOS
+is published as two archives, Apple Silicon (`7zNNNN-mac.tar.xz`) and Intel
+(`7zNNNN-mac-x64.tar.xz`), and each one is installed into its own architecture
+folder. Older releases that ship a single universal `7zNNNN-mac.tar.xz` are still
+supported: both macOS folders receive that same archive. That reuse is limited to
+releases before 26.06, where the name really was universal; a 26.06 or later
+release without the Intel archive fails the run instead of installing the Apple
+Silicon build for Intel users.
 Each archive's size and upstream SHA-256 digest (when provided) are checked, and
 all mapped binaries and License.txt files must be nonempty regular files before
 any repository files are updated. History.txt and readme.txt are not extracted
@@ -66,12 +128,17 @@ publication dates, not necessarily the upstream software's release dates.
 The updater compares file contents, restores Unix executable permissions and
 records asset/file SHA-256 hashes in `bin/version.json`. Every run revalidates
 the assets and repairs incomplete installations, even for an unchanged version.
+Because `releases/latest` is ordered by publication time rather than by version,
+a release older than the one recorded in `bin/version.json` is rejected; delete
+or edit that file to force a rollback.
 The workflow rebuilds `dist` and checks the Linux x64 binary and both package
 entry points before creating the PR. It synchronizes package.json and the README
 package version with the upstream version: `26.04` becomes `26.4.0` (the two
 upstream components become semver major/minor and patch is set to zero).
 The README version table prepends each new package version while retaining all
 historical rows; rerunning an existing version does not add a duplicate row.
+`README.md` and `README.zh-CN.md` are both updated; the translated file is only
+written when it exists.
 The package.json change is included in the update PR. It does not publish to
 npm; publish the package separately after reviewing and merging the update.
 
@@ -85,6 +152,6 @@ otherwise defaults to `7zz`.
 
 This repository is licensed under the [MIT License](LICENSE).
 
-This repository was forked from [7zip-bin](https://github.com/develar/7zip-bin), licensed under the [MIT License](https://github.com/develar/7zip-bin/blob/master/LICENSE.txt).
+This repository is based on [7zip-bin](https://github.com/develar/7zip-bin), also licensed under the [MIT License](https://github.com/develar/7zip-bin/blob/master/LICENSE.txt).
 
-This repository contains 7-Zip binaries from [7-Zip](https://www.7-zip.org/), licensed under [7-Zip License for use and distribution](https://www.7-zip.org/license.txt)
+This repository contains 7-Zip binaries from [7-Zip](https://www.7-zip.org/), licensed under [7-Zip License for use and distribution](https://www.7-zip.org/license.txt).

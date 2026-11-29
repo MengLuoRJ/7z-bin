@@ -60,6 +60,22 @@ jobs:
         env:
           VERSION: ${{ steps.update.outputs.version }}
 
+      # create-pull-request stages files with `git add -- <add-paths>`. A single path that does not
+      # exist makes git add exit 128 without staging anything, the follow-up commit reports
+      # "nothing to commit", and the action then finishes green without creating a pull request.
+      # Keep this list in sync with add-paths below.
+      - name: Check pull request paths exist
+        if: steps.update.outputs.changed == 'true'
+        run: |
+          missing=0
+          for path in bin dist README.md README.zh-CN.md package.json; do
+            if [ ! -e "$path" ]; then
+              echo "::error file=$path::$path is listed in add-paths but missing, so the update would be silently skipped"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
       - name: Create or update binary update PR
         if: steps.update.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v7
@@ -72,6 +88,7 @@ jobs:
             bin/
             dist/
             README.md
+            README.zh-CN.md
             package.json
           commit-message: |
             chore: update 7-Zip binaries to ${{ steps.update.outputs.version }}

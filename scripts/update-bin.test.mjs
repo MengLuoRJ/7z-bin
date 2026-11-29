@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm, writeFile, chmod, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TARGETS, planRelease, verifyAsset, updateBinaries, getPackageVersion, updateReadme } from "./update-bin.mjs";
+import { TARGETS, planRelease, verifyAsset, updateBinaries, getPackageVersion, updateReadme, request,
+  releaseNumber } from "./update-bin.mjs";
 
 import { verifyBinaryVersion } from "./verify-package.mjs";
 
@@ -20,10 +21,20 @@ test("version check accepts Linux and Windows banners and rejects mismatches", (
   assert.throws(() => verifyBinaryVersion("7-Zip 26.04", undefined, "binary"));
 });
 
+const assetFor = (tag) => (name) => ({
+  name,
+  size: 4,
+  browser_download_url: `https://github.com/ip7z/7zip/releases/download/${tag}/${name}`,
+});
 const names = ["7z2604-x64.exe", "7z2604.exe", "7z2604-arm64.exe", "7z2604-arm.exe",
   "7z2604-mac.tar.xz", ...["x64", "x86", "arm64", "arm"].map((arch) => `7z2604-linux-${arch}.tar.xz`)];
-const release = () => ({ tag_name: "26.04", published_at: "2026-10-06T07:55:39Z", assets: names.map((name) => ({ name, size: 4,
-  browser_download_url: `https://github.com/ip7z/7zip/releases/download/26.04/${name}` })) });
+const release = () => ({ tag_name: "26.04", published_at: "2026-10-06T07:55:39Z", assets: names.map(assetFor("26.04")) });
+// 7-Zip 26.06 split the universal macOS archive into separate arm64 and Intel archives.
+const splitNames = ["7z2606-x64.exe", "7z2606.exe", "7z2606-arm64.exe", "7z2606-arm.exe",
+  "7z2606-mac.tar.xz", "7z2606-mac-x64.tar.xz",
+  ...["x64", "x86", "arm64", "arm"].map((arch) => `7z2606-linux-${arch}.tar.xz`)];
+const splitRelease = () => ({ tag_name: "26.06", published_at: "2026-11-07T11:44:00Z", assets: splitNames.map(assetFor("26.06")) });
+const assetsByDirectory = (plan) => Object.fromEntries(plan.map((item) => [item.directory, item.asset.name]));
 
 async function fixture(fn) {
   const root = await mkdtemp(join(tmpdir(), "7z-bin-test-"));
@@ -52,10 +63,51 @@ function dependencies(overrides = {}) {
   };
 }
 
-test("all ten targets resolve, sharing one Mac asset", () => {
+test("all ten targets resolve; a universal Mac archive serves both architectures", () => {
   const plan = planRelease(release());
   assert.equal(plan.length, 10);
   assert.equal(new Set(plan.map((item) => item.asset.name)).size, 9);
+  const byDirectory = assetsByDirectory(plan);
+  assert.equal(byDirectory["mac/arm64"], "7z2604-mac.tar.xz");
+  assert.equal(byDirectory["mac/x64"], "7z2604-mac.tar.xz");
+});
+
+test("split Mac archives are mapped to their own architecture", () => {
+  const plan = planRelease(splitRelease());
+  assert.equal(plan.length, 10);
+  assert.equal(new Set(plan.map((item) => item.asset.name)).size, 10);
+  const byDirectory = assetsByDirectory(plan);
+  assert.equal(byDirectory["mac/arm64"], "7z2606-mac.tar.xz");
+  assert.equal(byDirectory["mac/x64"], "7z2606-mac-x64.tar.xz");
+});
+
+test("an unclaimed platform archive fails instead of being ignored", () => {
+  const r = release();
+  r.assets.push(assetFor("26.04")("7z2604-mac-arm64.tar.xz"));
+  assert.throws(() => planRelease(r), /Unclaimed release assets: 7z2604-mac-arm64\.tar\.xz/);
+});
+
+test("a split-era release without the Intel archive fails instead of reusing the arm64 build", () => {
+  const r = splitRelease();
+  r.assets = r.assets.filter((asset) => asset.name !== "7z2606-mac-x64.tar.xz");
+  assert.throws(() => planRelease(r), /Expected exactly one asset for mac\/x64/);
+});
+
+test("the universal macOS archive is only reused before the 26.06 split", () => {
+  const legacy = release();
+  assert.equal(assetsByDirectory(planRelease(legacy))["mac/x64"], "7z2604-mac.tar.xz");
+  const next = release();
+  next.tag_name = "26.10";
+  next.assets = names.map((name) => assetFor("26.10")(name.replace("2604", "2610")));
+  assert.throws(() => planRelease(next), /Expected exactly one asset for mac\/x64/);
+});
+
+test("sources, extra tools and installers are not unclaimed platform archives", () => {
+  const r = release();
+  for (const name of ["7z2604-src.7z", "7z2604-src.tar.xz", "7z2604-extra.7z", "7z2604.msi", "7zr.exe", "lzma2604.7z"]) {
+    r.assets.push(assetFor("26.04")(name));
+  }
+  assert.doesNotThrow(() => planRelease(r));
 });
 
 test("missing, duplicate, mismatched and nonstable assets are rejected", () => {
@@ -175,4 +227,67 @@ test("README does not duplicate an existing version below a newer row", () => {
     "| 7z-bin@26.5.0 | 7-Zip@26.05 (2026-11-01) |\n" +
     "| 7z-bin@26.4.0 | 7-Zip@26.04 (2026-10-06) |\n";
   assert.equal(updateReadme(content, "26.04", "2026-10-06"), content);
+});
+
+test("split Mac archives install a different binary per architecture", () => fixture(async (root) => {
+  const deps = dependencies({
+    release: splitRelease(),
+    extract: async (_archive, directory, target) => {
+      await mkdir(directory, { recursive: true });
+      for (const name of target.files) await writeFile(join(directory, name), target.asset.name);
+    },
+  });
+  await updateBinaries({ root, ...deps });
+  assert.equal(deps.count(), 10);
+  assert.equal(await readFile(join(root, "bin", "mac", "x64", "7zz"), "utf8"), "7z2606-mac-x64.tar.xz");
+  assert.equal(await readFile(join(root, "bin", "mac", "arm64", "7zz"), "utf8"), "7z2606-mac.tar.xz");
+}));
+
+test("translated README keeps its version table in sync", () => fixture(async (root) => {
+  const chinese = join(root, "README.zh-CN.md");
+  await writeFile(chinese, "# 7z-bin\n\n## 包版本\n\n| 包版本 | 二进制版本 |\n| --- | --- |\n" +
+    "| 7z-bin@0.0.8 | 7-Zip@24.09 (2024-11-29) |\n\n## 许可证\n\nMIT\n");
+  await updateBinaries({ root, ...dependencies() });
+  const updated = await readFile(chinese, "utf8");
+  assert.match(updated, /\| 7z-bin@26\.4\.0 \| 7-Zip@26\.04 \(2026-10-06\) \|/);
+  assert.match(updated, /## 许可证\n\nMIT\n$/);
+}));
+
+test("refuses to downgrade below the release recorded in bin/version.json", () => fixture(async (root) => {
+  await writeFile(join(root, "bin", "version.json"), JSON.stringify({ version: "26.06", files: [] }));
+  const deps = dependencies();
+  await assert.rejects(updateBinaries({ root, ...deps }), /Refusing to downgrade from 26\.06 to 26\.04/);
+  assert.equal(deps.count(), 0);
+  assert.equal(await readFile(join(root, "bin", "mac", "7zz"), "utf8"), "legacy");
+  await assert.rejects(stat(join(root, "bin", "win")), { code: "ENOENT" });
+  assert.equal((await updateBinaries({ root, ...dependencies(), allowDowngrade: true })).changed, true);
+}));
+
+test("a corrupt installed manifest fails instead of skipping the downgrade check", () => fixture(async (root) => {
+  await writeFile(join(root, "bin", "version.json"), "not json");
+  await assert.rejects(updateBinaries({ root, ...dependencies() }), SyntaxError);
+}));
+
+test("release numbers compare only inside the same major version", () => {
+  assert.equal(releaseNumber("26.04"), 2604);
+  assert.equal(releaseNumber("26.06"), 2606);
+  assert.equal(releaseNumber("26.6"), null);
+  assert.equal(releaseNumber(undefined), null);
+});
+
+test("request retries transient failures but not client errors", async () => {
+  const calls = [];
+  const failing = (status) => async (url) => { calls.push(url); return { ok: false, status }; };
+  await assert.rejects(request("https://example.com/a", { fetchImpl: failing(404), retryDelay: () => 0 }), /HTTP 404/);
+  assert.equal(calls.length, 1, "a 404 must not be retried");
+  calls.length = 0;
+  await assert.rejects(request("https://example.com/b", { fetchImpl: failing(503), retryDelay: () => 0 }), /HTTP 503/);
+  assert.equal(calls.length, 3, "a 503 must be retried");
+  calls.length = 0;
+  let attempts = 0;
+  const offline = async () => { attempts++; throw new Error("offline"); };
+  await assert.rejects(request("https://example.com/c", { fetchImpl: offline, retryDelay: () => 0 }), /offline/);
+  assert.equal(attempts, 3, "network failures must be retried");
+  const ok = async () => ({ ok: true, arrayBuffer: async () => Buffer.from("payload") });
+  assert.equal((await request("https://example.com/d", { fetchImpl: ok })).toString(), "payload");
 });

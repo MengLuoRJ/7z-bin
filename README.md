@@ -99,6 +99,61 @@ These three variables only affect `7x.sh` and have no effect on archives created
 
 The script runs only on Unix-like systems (bash required), recognizes only `-d` as a switch, and discards stderr, so a failure is visible only through the exit code. The source is `src/7x.sh`; it is copied to `dist/7x.sh` at build time and exported as `path7x`.
 
+## Programmatic API
+
+Besides `path7z`, the package ships a promise based wrapper around the bundled binary. It has no additional dependency and works in both the ESM and CJS entry points.
+
+```js
+import { sevenZip, createSevenZip, SevenZipPathError } from "7z-bin";
+
+const result = await sevenZip.create("out.zip", ["src", "package.json"], {
+  archiveType: "zip",
+  compressionLevel: 9,
+  onProgress: ({ percent }) => process.stdout.write(`${percent}% `),
+});
+
+const { entries } = await sevenZip.list("out.zip");
+const tree = await sevenZip.listTree("out.zip");
+await sevenZip.extract("out.zip", { outputDir: "dist", overwrite: "skip" });
+const text = await sevenZip.readTextFile("out.zip", "package.json");
+const raw = await sevenZip.cmd(["l", "-ba", "--", "out.zip"]);
+```
+
+`sevenZip` is a shared instance bound to `path7z`; `createSevenZip({ binaryPath })` returns an independent one.
+
+| Method | 7-Zip command | Notes |
+| :--- | :--- | :--- |
+| `create(archive, files, options)` | `a` after removing the target | Full rebuild: the result only holds `files`. `ifExists: "fail"` (default) refuses to overwrite, `"replace"` deletes the archive first |
+| `add(archive, files, options)` | `a` | Incremental: adds and updates entries, entries not passed again are kept |
+| `update(archive, files, options)` | `u` | Rewrites only the entries whose modification time is newer than the archived copy; creates the archive when it does not exist. `deleteMissing: true` adds `-uq0` |
+| `addFromStream(archive, input, options)` | `a -si<name>` | Packs one entry from a `Readable`, `Buffer` or string, named by `entryName` |
+| `createFromStream(archive, input, options)` | `a -si<name>` | Same, but rebuilds the archive first |
+| `move(files, archive, options)` | `a -sdel` | Packs the files and deletes them from disk |
+| `extract(archive, options)` | `x` / `e` | `outputDir`, `files`, `exclude`, `overwrite`, `preservePaths` |
+| `extractExact(archive, files, outputDir)` | `x -i@list` | Exact names only, no wildcards, no recursion |
+| `list` / `listTree` | `l -slt` | Raw entries / normalized tree with `/` separators |
+| `test(archive)` | `t` | Verifies archive integrity |
+| `remove(archive, files)` | `d` | Deletes entries from inside the archive |
+| `rename(archive, pairs)` | `rn` | `pairs` is `[source, destination][]` |
+| `hash(files, algorithm)` | `h` | `CRC32`, `CRC64`, `SHA1` or `SHA256` |
+| `extractToStream` / `extractToBuffer` / `readFile` / `readTextFile` | `x -so` | Read one entry without touching the disk |
+| `cmd(args, options)` | any | Escape hatch: `args` goes to the binary verbatim, nothing is validated or parsed |
+
+`create` / `add` / `update` / `move` share the same compression options: `archiveType`, `compressionLevel`, `compressionMethod`, `encryptFileNames`, `recursive`, `solid`, `threads`, `exclude` and `volumeSize`.
+
+Behaviour worth knowing:
+
+- `add` is incremental and never removes entries, so files deleted from disk stay in the archive as orphans. Use `create` when the archive should mirror the file list exactly.
+- `update` compares modification times only, so a file with changed content but an older timestamp is skipped; pass it to `add` to force the write. `deleteMissing: true` drops entries that vanished from disk, but only for names matched by the input patterns — entries outside the selection are reported as "in archive, not matched" and stay.
+- `overwrite` defaults to `"overwrite"` (`-aoa`), so extraction replaces existing files without asking. Pass `"skip"`, `"rename"` or `"rename-existing"` when that matters.
+- `recursive` defaults to `false` and only then adds `-r`, matching the bare 7-Zip command line for wildcard inputs.
+- `volumeSize` (`-v`) changes the output name: `archive.7z` becomes `archive.7z.001`, `archive.7z.002`, … and no plain archive is written.
+- Progress ticks are only collected when `onProgress` is set; otherwise `stdout` stays free of `-bsp1` progress lines.
+- Exit code 1 (non-fatal warnings) resolves the promise and is reported through `onWarning`, defaulting to `process.emitWarning`.
+- `password`, `timeout`, `cwd` and `signal` work on every method. The password is passed as `-p` on the command line, so it is visible in the process list.
+- `cmd` is the raw escape hatch (`i`, `b`, `-u` rules, `-sfx`, `-v`…). It validates nothing and parses nothing, so the argument vector is yours; put `--` before names that may start with `-`. It injects `-sccUTF-8` right after the verb unless you pass your own `-scc` switch, adds `-bsp1` when `onProgress` is set, and writes `options.input` to stdin for `-si`.
+- Failures reject with `SevenZipError`, `SevenZipTimeoutError` or `SevenZipPathError`; each carries the `result` (`command`, `args`, `exitCode`, `stdout`, `stderr`) when a process ran.
+
 ## Automated binary updates
 
 The **Update 7-Zip binaries** GitHub Actions workflow runs daily at 00:00 UTC

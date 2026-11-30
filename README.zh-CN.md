@@ -99,6 +99,61 @@ SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh -d < app.tar.xz | tar 
 
 脚本只在类 Unix 环境可用（需要 bash），只识别 `-d` 一个开关，且 stderr 被丢弃、失败只能看退出码。源码在 `src/7x.sh`，构建时复制到 `dist/7x.sh`，由 `path7x` 导出。
 
+## 编程接口
+
+除 `path7z` 之外，包内还提供一层基于 Promise 的封装，直接调用包内二进制。它不引入额外依赖，ESM 与 CJS 入口都可用。
+
+```js
+import { sevenZip, createSevenZip, SevenZipPathError } from "7z-bin";
+
+const result = await sevenZip.create("out.zip", ["src", "package.json"], {
+  archiveType: "zip",
+  compressionLevel: 9,
+  onProgress: ({ percent }) => process.stdout.write(`${percent}% `),
+});
+
+const { entries } = await sevenZip.list("out.zip");
+const tree = await sevenZip.listTree("out.zip");
+await sevenZip.extract("out.zip", { outputDir: "dist", overwrite: "skip" });
+const text = await sevenZip.readTextFile("out.zip", "package.json");
+const raw = await sevenZip.cmd(["l", "-ba", "--", "out.zip"]);
+```
+
+`sevenZip` 是绑定到 `path7z` 的共享实例；`createSevenZip({ binaryPath })` 返回独立实例。
+
+| 方法 | 对应的 7-Zip 命令 | 说明 |
+| :--- | :--- | :--- |
+| `create(archive, files, options)` | 先删目标再 `a` | 全量重建：结果只含本次传入的文件。`ifExists` 默认 `"fail"`，传 `"replace"` 才会先删除旧归档 |
+| `add(archive, files, options)` | `a` | 增量：添加与更新条目，本次没传的旧条目保留 |
+| `update(archive, files, options)` | `u` | 只重写修改时间比归档内副本更新的条目；归档不存在时会自动创建。传 `deleteMissing: true` 会加 `-uq0` |
+| `addFromStream(archive, input, options)` | `a -si<name>` | 从 `Readable` / `Buffer` / 字符串写入单个条目，名字由 `entryName` 指定 |
+| `createFromStream(archive, input, options)` | `a -si<name>` | 同上，但先重建归档 |
+| `move(files, archive, options)` | `a -sdel` | 打包后删除源文件 |
+| `extract(archive, options)` | `x` / `e` | `outputDir`、`files`、`exclude`、`overwrite`、`preservePaths` |
+| `extractExact(archive, files, outputDir)` | `x -i@list` | 仅按精确名称解压，不走通配符、不递归 |
+| `list` / `listTree` | `l -slt` | 原始条目 / 以 `/` 归一化的目录树 |
+| `test(archive)` | `t` | 校验归档完整性 |
+| `remove(archive, files)` | `d` | 删除归档内的条目 |
+| `rename(archive, pairs)` | `rn` | `pairs` 为 `[源名称, 目标名称][]` |
+| `hash(files, algorithm)` | `h` | `CRC32`、`CRC64`、`SHA1` 或 `SHA256` |
+| `extractToStream` / `extractToBuffer` / `readFile` / `readTextFile` | `x -so` | 读取单个条目，不落盘 |
+| `cmd(args, options)` | 任意 | 逃生通道：`args` 原样交给二进制，不做校验、不解析输出 |
+
+`create` / `add` / `update` / `move` 共用压缩选项：`archiveType`、`compressionLevel`、`compressionMethod`、`encryptFileNames`、`recursive`、`solid`、`threads`、`exclude`、`volumeSize`。
+
+需要注意的行为：
+
+- `add` 是增量语义，不会删除归档中已有的条目；磁盘上已经删掉的文件会作为孤儿留在归档里。要求归档与文件列表完全一致时用 `create`。
+- `update` 只比较修改时间，所以内容变了但时间戳更旧的文件会被跳过；这种情况改用 `add` 强制写入。`deleteMissing: true` 会删除磁盘上已消失的条目，但只对输入模式匹配到的名字生效——选择范围之外的条目会被判为「在归档中但未匹配」而保留。
+- `overwrite` 默认是 `"overwrite"`（`-aoa`），解压会直接覆盖同名文件；需要保护现场时传 `"skip"`、`"rename"` 或 `"rename-existing"`。
+- `recursive` 默认 `false`，只有显式传 `true` 才会加 `-r`，与 7-Zip 命令行对通配符输入的默认行为一致。
+- `volumeSize`（`-v`）会改变输出文件名：`archive.7z` 变成 `archive.7z.001`、`archive.7z.002`……且不会生成单个完整归档。
+- 只有传了 `onProgress` 才会加 `-bsp1` 收集进度；否则 `stdout` 里不会混入进度行。
+- 退出码 1（非致命警告）不会 reject，而是通过 `onWarning` 上报，未提供时回落到 `process.emitWarning`。
+- 每个方法都支持 `password`、`timeout`、`cwd` 和 `signal`。密码以 `-p` 参数传递，进程列表中可见。
+- `cmd` 是底层逃生通道（`i`、`b`、`-u` 规则、`-sfx`、`-v` 等）。它不做任何校验、不解析输出，参数向量由调用方负责；名字可能以 `-` 开头时记得加 `--`。它会在动词后注入 `-sccUTF-8`（除非你自己传了 `-scc` 开关）、在传了 `onProgress` 时加 `-bsp1`，并把 `options.input` 写入 stdin 供 `-si` 使用。
+- 失败时 reject `SevenZipError`、`SevenZipTimeoutError` 或 `SevenZipPathError`；真正执行过进程的会带上 `result`（`command`、`args`、`exitCode`、`stdout`、`stderr`）。
+
 ## 二进制自动更新
 
 **Update 7-Zip binaries** 这个 GitHub Actions 工作流每天 UTC 00:00 运行，也可以在 Actions 页面手动触发。它总是检出默认分支，并创建或更新唯一的 `automation/update-7zip` 拉取请求，从不直接向默认分支推送。

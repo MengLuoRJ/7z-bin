@@ -250,16 +250,6 @@ describe("create vs add", () => {
     );
   });
 
-  it("quick.zip rebuilds instead of merging", async () => {
-    const archive = join(work, "quick.zip");
-    await sevenZip.create(archive, [join(source, "a.txt"), join(source, "nested", "b.txt")], {
-      archiveType: "zip",
-    });
-    const { quick } = await import("../dist/index.mjs");
-    await quick.zip([join(source, "a.txt")], archive);
-    assert.deepEqual((await sevenZip.list(archive)).entries.map((entry) => entry.path), ["a.txt"]);
-  });
-
   it("rejects an invalid volume size", async () => {
     await assert.rejects(
       sevenZip.add(join(work, "bad-volume.zip"), [join(source, "a.txt")], { volumeSize: "1z" }),

@@ -23,6 +23,7 @@
 
 | `7z-bin` 包版本 | `7-Zip` 二进制版本 |
 | :--- | :--- |
+| 7z-bin@26.6.1 | 7-Zip@26.06 (2026-11-07) |
 | 7z-bin@26.6.0 | 7-Zip@26.06 (2026-11-07) |
 | 7z-bin@26.4.0 | 7-Zip@26.04 (2026-10-06) |
 | 7z-bin@0.0.8 | 7-Zip@24.09 (2024-11-29) |
@@ -302,7 +303,7 @@ module.exports = {
 
 工作流使用 Node.js 26 与 Ubuntu 的归档工具，从 [ip7z/7zip](https://github.com/ip7z/7zip/releases) 获取最新的稳定版本。十个 Windows、macOS 和 Linux 架构目标必须齐全，并且发行版中的每个平台归档都必须被某个目标认领：一旦出现无法识别的架构归档，工作流会直接失败，而不是静默忽略。自 7-Zip 26.06 起，macOS 拆分为 Apple Silicon（`7zNNNN-mac.tar.xz`）与 Intel（`7zNNNN-mac-x64.tar.xz`）两个归档，各自安装到对应的架构目录；对于只提供单个通用 `7zNNNN-mac.tar.xz` 的旧版本，仍会把同一份归档放入两个 macOS 目录。这种复用仅限 26.06 之前的版本：26.06 及以后的发行版如果缺少 Intel 归档，工作流会直接失败，而不会把 Apple Silicon 的二进制装给 Intel 用户。每个归档的大小与上游 SHA-256 摘要（若提供）都会被校验，所有被映射的二进制和 License.txt 必须是非空常规文件，之后才会改动仓库内的任何文件。History.txt 与 readme.txt 不会被解压或保留，已安装的旧副本会被删除。归档仍然需要完整下载。版本元数据与表格中的日期是 GitHub Release 的发布时间，不一定是上游软件的发布日。
 
-更新脚本会比对文件内容、恢复 Unix 可执行权限，并把归档与文件的 SHA-256 记录到 `bin/version.json`。每次运行都会重新校验归档并修复不完整的安装，即使版本没有变化。由于 `releases/latest` 按发布时间而非版本号排序，如果上游返回的发行版低于 `bin/version.json` 记录的版本，脚本会拒绝执行。在 Actions 页面手动触发并勾选 **force** 输入（或在本地运行 `node scripts/update-bin.mjs --force`）即可完全跳过这项比较：此时脚本根本不读取已记录的版本，因此主动回退版本、以及 `bin/version.json` 损坏两种情况都能继续执行。force 只跳过版本检查，归档大小、上游摘要与解压出的文件仍然照常校验。工作流会在创建 PR 前重新构建 `dist`，并检查 Linux x64 二进制与两个包入口。它还会把 package.json 与 README 中的包版本同步为上游版本：`26.04` 变为 `26.4.0`（上游版本的两段分别作为 semver 的 major/minor，patch 固定为 0）。README 版本表会在最前面插入新的包版本并保留全部历史记录；重复运行同一版本不会产生重复行。`README.md` 与 `README.zh-CN.md` 会一起更新，翻译文件仅在存在时才写入。package.json 的改动也会包含在更新 PR 中。该工作流不会发布到 npm；请在审阅并合并更新后单独发布。
+更新脚本会比对文件内容、恢复 Unix 可执行权限，并把归档与文件的 SHA-256 记录到 `bin/version.json`。每次运行都会重新校验归档并修复不完整的安装，即使版本没有变化。由于 `releases/latest` 按发布时间而非版本号排序，如果上游返回的发行版低于 `bin/version.json` 记录的版本，脚本会拒绝执行。在 Actions 页面手动触发并勾选 **force** 输入（或在本地运行 `node scripts/update-bin.mjs --force`）即可完全跳过这项比较：此时脚本根本不读取已记录的版本，因此主动回退版本、以及 `bin/version.json` 损坏两种情况都能继续执行。force 只跳过版本检查，归档大小、上游摘要与解压出的文件仍然照常校验。工作流会在创建 PR 前重新构建 `dist`，并检查 Linux x64 二进制与两个包入口。它还会把 package.json 与 README 中的包版本同步为上游版本：`26.04` 变为 `26.4.0`（上游版本的两段分别作为 semver 的 major/minor，patch 固定为 0）。README 版本表会在最前面插入新的包版本并保留全部历史记录；重复运行同一版本不会产生重复行。`README.md` 与 `README.zh-CN.md` 会一起更新，翻译文件仅在存在时才写入。package.json 的改动也会包含在更新 PR 中。该工作流不会发布到 npm；请在审阅并合并更新后单独发布。只发修复、不换二进制时，可以在同一条版本线上递增补丁号（`26.6.1` 仍然随包 `26.06`）；两个发布脚本只校验 major 与 minor 是否与随包版本一致，补丁号不限。
 
 运行更新脚本的单元测试：`node --test scripts/update-bin.test.mjs`。更新脚本面向上述 Ubuntu 工作流，需要 `tar`、xz 支持以及一个 7-Zip 解压器。工作流会在安装后检测 `7zz` 或 `7z`，并通过 `SEVEN_ZIP` 传入其绝对路径；脚本自身默认使用 `7zz`。
 

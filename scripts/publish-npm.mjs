@@ -8,13 +8,17 @@ import { getPackageVersion } from "./update-bin.mjs";
 const root = join(import.meta.dirname, "..");
 const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 const manifest = JSON.parse(await readFile(join(root, "bin", "version.json"), "utf8"));
+const releaseLine = (version) => version.split(".").slice(0, 2).join(".");
+const bundledLine = releaseLine(getPackageVersion(manifest.version));
 assert.equal(pkg.name, "7z-bin", "Unexpected package name");
 if (process.env.GITHUB_REPOSITORY) {
   assert.equal(pkg.repository?.url, `https://github.com/${process.env.GITHUB_REPOSITORY}`,
     "Repository URL must match the GitHub Actions repository exactly, including case, for npm provenance");
 }
-assert.equal(pkg.version, getPackageVersion(manifest.version), "Package and bundled 7-Zip versions differ");
-assert.equal(manifest.packageVersion, pkg.version, "Binary manifest package version differs");
+assert.equal(releaseLine(pkg.version), bundledLine,
+  `Package version ${pkg.version} does not follow the bundled 7-Zip ${manifest.version}; expected ${bundledLine}.x`);
+assert.equal(releaseLine(manifest.packageVersion), releaseLine(pkg.version),
+  `bin/version.json records package ${manifest.packageVersion}, which is not the ${releaseLine(pkg.version)}.x release line`);
 assert.ok(["true", "false"].includes(process.env.DRY_RUN), "DRY_RUN must be true or false");
 for (const file of manifest.files) {
   const content = await readFile(join(root, "bin", file.path));

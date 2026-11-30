@@ -13,9 +13,13 @@ const exec = promisify(execFile);
 export async function preparePackage(root, destination) {
   const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   const manifest = JSON.parse(await readFile(join(root, "bin", "version.json"), "utf8"));
+  const releaseLine = (version) => version.split(".").slice(0, 2).join(".");
+  const bundledLine = releaseLine(getPackageVersion(manifest.version));
   assert.equal(pkg.name, "7z-bin", "Unexpected source package name");
-  assert.equal(pkg.version, getPackageVersion(manifest.version), "Package and binary versions differ");
-  assert.equal(manifest.packageVersion, pkg.version, "Manifest package version differs");
+  assert.equal(releaseLine(pkg.version), bundledLine,
+    `Package version ${pkg.version} does not follow the bundled 7-Zip ${manifest.version}; expected ${bundledLine}.x`);
+  assert.equal(releaseLine(manifest.packageVersion), releaseLine(pkg.version),
+    `bin/version.json records package ${manifest.packageVersion}, which is not the ${releaseLine(pkg.version)}.x release line`);
   for (const file of manifest.files) {
     const content = await readFile(join(root, "bin", file.path));
     assert.equal(createHash("sha256").update(content).digest("hex"), file.sha256,

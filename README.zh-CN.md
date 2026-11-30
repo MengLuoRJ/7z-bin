@@ -154,7 +154,7 @@ const raw = await sevenZip.cmd(["l", "-ba", "--", "out.zip"]);
 
 ### 7x.sh
 
-`7x.sh` 是一个从 `7zip-bin` 继承而来的脚本文件，其将 7-Zip 作为管道过滤器使用：不落中间文件，stdin 进、stdout 出。不带参数时压缩 stdin（默认 xz），带 `-d` 时把 stdin 解压到 stdout。
+`7x.sh` 是一个从 `7zip-bin` 继承而来的脚本文件，其将 7-Zip 作为管道过滤器使用：不落中间文件，stdin 进、stdout 出。不带参数时压缩 stdin（默认 xz），带 `-d` 时把 stdin 解压到 stdout。该文件是 `7zip-bin` 的早期遗留产物，仅作保留，不建议使用。
 
 ```bash
 # 压缩：目录 → tar 流 → xz 流

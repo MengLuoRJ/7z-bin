@@ -160,7 +160,7 @@ Names and environment variables:
 
 ### 7x.sh
 
-`7x.sh` is a script file inherited from `7zip-bin` that uses 7-Zip as a pipe filter: no intermediate file, stdin in, stdout out. Without arguments it compresses stdin (xz by default); with `-d` it decompresses stdin to stdout.
+`7x.sh` is a script file inherited from `7zip-bin` that uses 7-Zip as a pipe filter: no intermediate file, stdin in, stdout out. Without arguments it compresses stdin (xz by default); with `-d` it decompresses stdin to stdout. It is an early leftover from `7zip-bin`, kept only for compatibility, and is not recommended.
 
 ```bash
 # compress: directory → tar stream → xz stream
@@ -304,57 +304,13 @@ Trimming is optional. Shipping every platform is correct and keeps the build con
 
 ## Automated binary updates
 
-The **Update 7-Zip binaries** GitHub Actions workflow runs daily at 00:00 UTC
-and can also be started manually from the Actions tab. It always checks out the
-default branch and creates or updates a single `automation/update-7zip` pull
-request; it never pushes updates directly to the default branch.
+The **Update 7-Zip binaries** GitHub Actions workflow runs daily at 00:00 UTC and can also be started manually from the Actions tab. It always checks out the default branch and creates or updates a single `automation/update-7zip` pull request; it never pushes updates directly to the default branch.
 
-The workflow uses Node.js 24 and Ubuntu archive tools to retrieve the latest
-stable release from [ip7z/7zip](https://github.com/ip7z/7zip/releases). All ten
-Windows, macOS and Linux architecture targets must be present, and every platform
-archive in the release must be claimed by a target: an unrecognized architecture
-archive fails the run instead of being silently ignored. Since 7-Zip 26.06 macOS
-is published as two archives, Apple Silicon (`7zNNNN-mac.tar.xz`) and Intel
-(`7zNNNN-mac-x64.tar.xz`), and each one is installed into its own architecture
-folder. Older releases that ship a single universal `7zNNNN-mac.tar.xz` are still
-supported: both macOS folders receive that same archive. That reuse is limited to
-releases before 26.06, where the name really was universal; a 26.06 or later
-release without the Intel archive fails the run instead of installing the Apple
-Silicon build for Intel users.
-Each archive's size and upstream SHA-256 digest (when provided) are checked, and
-all mapped binaries and License.txt files must be nonempty regular files before
-any repository files are updated. History.txt and readme.txt are not extracted
-or retained; previously installed copies are removed. Archives still need to be
-downloaded in full. Dates in the version metadata and table are GitHub Release
-publication dates, not necessarily the upstream software's release dates.
+The workflow uses Node.js 24 and Ubuntu archive tools to retrieve the latest stable release from [ip7z/7zip](https://github.com/ip7z/7zip/releases). All ten Windows, macOS and Linux architecture targets must be present, and every platform archive in the release must be claimed by a target: an unrecognized architecture archive fails the run instead of being silently ignored. Since 7-Zip 26.06 macOS is published as two archives, Apple Silicon (`7zNNNN-mac.tar.xz`) and Intel (`7zNNNN-mac-x64.tar.xz`), and each one is installed into its own architecture folder. Older releases that ship a single universal `7zNNNN-mac.tar.xz` are still supported: both macOS folders receive that same archive. That reuse is limited to releases before 26.06, where the name really was universal; a 26.06 or later release without the Intel archive fails the run instead of installing the Apple Silicon build for Intel users. Each archive's size and upstream SHA-256 digest (when provided) are checked, and all mapped binaries and License.txt files must be nonempty regular files before any repository files are updated. History.txt and readme.txt are not extracted or retained; previously installed copies are removed. Archives still need to be downloaded in full. Dates in the version metadata and table are GitHub Release publication dates, not necessarily the upstream software's release dates.
 
-The updater compares file contents, restores Unix executable permissions and
-records asset/file SHA-256 hashes in `bin/version.json`. Every run revalidates
-the assets and repairs incomplete installations, even for an unchanged version.
-Because `releases/latest` is ordered by publication time rather than by version,
-a release older than the one recorded in `bin/version.json` is rejected.
-Start the workflow manually with the **force** input ticked (or run
-`node scripts/update-bin.mjs --force` locally) to skip that comparison
-entirely: the recorded version is then not read at all, so a deliberate
-rollback and a corrupt `bin/version.json` both go through. Forcing bypasses
-only the version check — asset sizes, upstream digests and extracted files are
-still validated.
-The workflow rebuilds `dist` and checks the Linux x64 binary and both package
-entry points before creating the PR. It synchronizes package.json and the README
-package version with the upstream version: `26.04` becomes `26.4.0` (the two
-upstream components become semver major/minor and patch is set to zero).
-The README version table prepends each new package version while retaining all
-historical rows; rerunning an existing version does not add a duplicate row.
-`README.md` and `README.zh-CN.md` are both updated; the translated file is only
-written when it exists.
-The package.json change is included in the update PR. It does not publish to
-npm; publish the package separately after reviewing and merging the update.
+The updater compares file contents, restores Unix executable permissions and records asset/file SHA-256 hashes in `bin/version.json`. Every run revalidates the assets and repairs incomplete installations, even for an unchanged version. Because `releases/latest` is ordered by publication time rather than by version, a release older than the one recorded in `bin/version.json` is rejected. Start the workflow manually with the **force** input ticked (or run `node scripts/update-bin.mjs --force` locally) to skip that comparison entirely: the recorded version is then not read at all, so a deliberate rollback and a corrupt `bin/version.json` both go through. Forcing bypasses only the version check — asset sizes, upstream digests and extracted files are still validated. The workflow rebuilds `dist` and checks the Linux x64 binary and both package entry points before creating the PR. It synchronizes package.json and the README package version with the upstream version: `26.04` becomes `26.4.0` (the two upstream components become semver major/minor and patch is set to zero). The README version table prepends each new package version while retaining all historical rows; rerunning an existing version does not add a duplicate row. `README.md` and `README.zh-CN.md` are both updated; the translated file is only written when it exists. The package.json change is included in the update PR. It does not publish to npm; publish the package separately after reviewing and merging the update.
 
-Run updater unit tests with `node --test scripts/update-bin.test.mjs`.
-The updater itself is intended for this Ubuntu workflow and requires `tar`,
-xz support and a 7-Zip extractor. The workflow detects `7zz` or `7z` after
-installation and passes its absolute path through `SEVEN_ZIP`; the script
-otherwise defaults to `7zz`.
+Run updater unit tests with `node --test scripts/update-bin.test.mjs`. The updater itself is intended for this Ubuntu workflow and requires `tar`, xz support and a 7-Zip extractor. The workflow detects `7zz` or `7z` after installation and passes its absolute path through `SEVEN_ZIP`; the script otherwise defaults to `7zz`.
 
 ## License
 

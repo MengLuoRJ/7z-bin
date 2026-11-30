@@ -53,51 +53,32 @@ Supported formats:
 - Packing / unpacking: 7z, xz, ZIP, GZIP, BZIP2 and TAR
 - Unpacking only: lzma, CAB, ZSTD.
 
-## Migrating from 7zip-bin
+## `path7z`
 
-This repository is forked from [`7zip-bin`](https://github.com/develar/7zip-bin), but the two packages do not ship the same binary: `7zip-bin` contains the standalone `7za`, while this package contains the full featured `7z` / `7zz`. It is larger (about 36 MB unpacked for all platforms, against about 12 MB for `7zip-bin`), but supports more formats and features.
+`path7z` is the absolute path of the executable shipped for the running platform, the counterpart of `path7za` in `7zip-bin`. The shared `sevenZip` instance spawns it.
 
-Migration only requires changing the dependency name and the import name; call sites stay the same:
+```js
+import { path7z, getPath, getBinDir, path7x } from "7z-bin";
 
-```diff
-- const { path7za } = require("7zip-bin")
-+ const { path7z } = require("7z-bin")
+path7z;      // …/node_modules/7z-bin/bin/win/x64/7z.exe
+getPath();   // resolves again, so USE_SYSTEM_7Z is applied at call time
+getBinDir(); // …/node_modules/7z-bin/bin
+path7x;      // …/node_modules/7z-bin/dist/7x.sh
 ```
 
-Names and environment variables:
-
-| `7zip-bin` | `7z-bin` | Notes |
+| `process.platform` | `process.arch` | `path7z` points at |
 | :--- | :--- | :--- |
-| `path7za` | `path7z` | only the new name is exported, no alias is kept |
-| `path7x` | `path7x` | unchanged, still points at `7x.sh` |
-| `USE_SYSTEM_7ZA` | `USE_SYSTEM_7Z` | use the system `7z` from `PATH` |
-| `SZA_PATH` | `SZ_PATH` | the 7-Zip program `7x.sh` runs |
-| `SZA_ARCHIVE_TYPE` | `SZ_ARCHIVE_TYPE` | defaults to `xz` |
-| `SZA_COMPRESSION_LEVEL` | `SZ_COMPRESSION_LEVEL` | defaults to `9` |
+| `win32` | `x64`, `arm64`, `ia32`, `arm` | `bin/win/<arch>/7z.exe` |
+| `darwin` | `x64`, `arm64` | `bin/mac/<arch>/7zz` |
+| `linux` | `x64`, `arm64`, `ia32`, `arm` | `bin/linux/<arch>/7zzs` |
 
-## 7x.sh
+On Windows `7z.exe` loads `7z.dll` from its own directory, so the whole `bin/win/<arch>` folder has to be copied; the executable alone is not enough. On Linux the same directory holds two binaries: `7zzs`, which is statically linked, and `7zz`, which links against the system glibc and libstdc++. On macOS `7zz` is a single file.
 
-`7x.sh` is a script file inherited from `7zip-bin` that uses 7-Zip as a pipe filter: no intermediate file, stdin in, stdout out. Without arguments it compresses stdin (xz by default); with `-d` it decompresses stdin to stdout.
+The path is not checked against the filesystem. A platform the package does not ship, or a directory stripped by a bundler, fails when the process is spawned, with `ENOENT`.
 
-```bash
-# compress: directory → tar stream → xz stream
-tar -cf - ./app | SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh > app.tar.xz
+`path7z` is computed once, when the module is imported, so setting `USE_SYSTEM_7Z` afterwards has no effect on it. `getPath()` reads `process.env` on every call and returns the bare command `7z` when `USE_SYSTEM_7Z === "true"`.
 
-# decompress: xz stream → tar stream → directory
-SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh -d < app.tar.xz | tar -xf -
-```
-
-It reads three environment variables:
-
-| Variable | Default | Effect |
-| :--- | :--- | :--- |
-| `SZ_PATH` | `7z` | the 7-Zip program to run; an absolute path is recommended, because it does not fall back to this package's `path7z` |
-| `SZ_ARCHIVE_TYPE` | `xz` | output container type, passed as `-t` |
-| `SZ_COMPRESSION_LEVEL` | `9` | compression level, passed as `-mx` |
-
-These three variables only affect `7x.sh` and have no effect on archives created by calling `path7z` directly — pass `-mx` yourself in that case.
-
-The script runs only on Unix-like systems (bash required), recognizes only `-d` as a switch, and discards stderr, so a failure is visible only through the exit code. The source is `src/7x.sh`; it is copied to `dist/7x.sh` at build time and exported as `path7x`.
+To use another binary — a system 7-Zip, a local build, the unpacked copy in a packaged Electron app — pass `createSevenZip({ binaryPath })`; see [Electron Usage](#electron-usage).
 
 ## Programmatic API
 
@@ -154,6 +135,172 @@ Behaviour worth knowing:
 - `password`, `timeout`, `cwd` and `signal` work on every method. The password is passed as `-p` on the command line, so it is visible in the process list.
 - `cmd` is the raw escape hatch (`i`, `b`, `-u` rules, `-sfx`, `-v`…). It validates nothing and parses nothing, so the argument vector is yours; put `--` before names that may start with `-`. It injects `-sccUTF-8` right after the verb unless you pass your own `-scc` switch, adds `-bsp1` when `onProgress` is set, and writes `options.input` to stdin for `-si`.
 - Failures reject with `SevenZipError`, `SevenZipTimeoutError` or `SevenZipPathError`; each carries the `result` (`command`, `args`, `exitCode`, `stdout`, `stderr`) when a process ran.
+
+## Migrating from 7zip-bin
+
+This repository is forked from [`7zip-bin`](https://github.com/develar/7zip-bin), but the two packages do not ship the same binary: `7zip-bin` contains the standalone `7za`, while this package contains the full featured `7z` / `7zz`. It is larger (about 36 MB unpacked for all platforms, against about 12 MB for `7zip-bin`), but supports more formats and features.
+
+Migration only requires changing the dependency name and the import name; call sites stay the same:
+
+```diff
+- const { path7za } = require("7zip-bin")
++ const { path7z } = require("7z-bin")
+```
+
+Names and environment variables:
+
+| `7zip-bin` | `7z-bin` | Notes |
+| :--- | :--- | :--- |
+| `path7za` | `path7z` | only the new name is exported, no alias is kept |
+| `path7x` | `path7x` | unchanged, still points at `7x.sh` |
+| `USE_SYSTEM_7ZA` | `USE_SYSTEM_7Z` | use the system `7z` from `PATH` |
+| `SZA_PATH` | `SZ_PATH` | the 7-Zip program `7x.sh` runs |
+| `SZA_ARCHIVE_TYPE` | `SZ_ARCHIVE_TYPE` | defaults to `xz` |
+| `SZA_COMPRESSION_LEVEL` | `SZ_COMPRESSION_LEVEL` | defaults to `9` |
+
+### 7x.sh
+
+`7x.sh` is a script file inherited from `7zip-bin` that uses 7-Zip as a pipe filter: no intermediate file, stdin in, stdout out. Without arguments it compresses stdin (xz by default); with `-d` it decompresses stdin to stdout.
+
+```bash
+# compress: directory → tar stream → xz stream
+tar -cf - ./app | SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh > app.tar.xz
+
+# decompress: xz stream → tar stream → directory
+SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh -d < app.tar.xz | tar -xf -
+```
+
+It reads three environment variables:
+
+| Variable | Default | Effect |
+| :--- | :--- | :--- |
+| `SZ_PATH` | `7z` | the 7-Zip program to run; an absolute path is recommended, because it does not fall back to this package's `path7z` |
+| `SZ_ARCHIVE_TYPE` | `xz` | output container type, passed as `-t` |
+| `SZ_COMPRESSION_LEVEL` | `9` | compression level, passed as `-mx` |
+
+These three variables only affect `7x.sh` and have no effect on archives created by calling `path7z` directly — pass `-mx` yourself in that case.
+
+The script runs only on Unix-like systems (bash required), recognizes only `-d` as a switch, and discards stderr, so a failure is visible only through the exit code. The source is `src/7x.sh`; it is copied to `dist/7x.sh` at build time and exported as `path7x`.
+
+## Electron Usage
+
+Two things need attention in a packaged app. `bin/` lives inside `app.asar`, which `child_process.spawn` cannot execute, and the package carries every platform — 36 MB unpacked, of which one application needs a few megabytes.
+
+### Unpack `bin/` from the asar
+
+Electron patches `fs`, so `existsSync` reports the binary as present even inside the archive, but spawning it fails with `ENOENT`. In electron-builder, in `electron-builder.json` or the `build` field of `package.json`:
+
+```json
+{
+  "asar": {
+    "unpack": "**/node_modules/7z-bin/bin/**"
+  }
+}
+```
+
+`asarUnpack` is the same setting up to v26; from v27 only `asar.unpack` is read. In electron-forge, in `forge.config.js`:
+
+```js
+module.exports = {
+  packagerConfig: {
+    asar: { unpack: "**/node_modules/7z-bin/bin/**" },
+  },
+};
+```
+
+`@electron-forge/plugin-auto-unpack-natives` does not help here, because it unpacks `.node` addons only.
+
+### Resolve the path at runtime
+
+`getPath()` and `path7z` are evaluated when the module is imported, relative to `dist/index.mjs`. In a packaged app that file sits at `…/resources/app.asar/node_modules/7z-bin/dist/index.mjs`, so the resolved binary path points inside the archive. Resolve it once at startup:
+
+```ts
+import { app } from "electron";
+import { existsSync } from "node:fs";
+import { join, relative } from "node:path";
+import { createSevenZip, getPath } from "7z-bin";
+
+const BINARY = process.platform === "win32" ? "7z.exe" : process.platform === "darwin" ? "7zz" : "7zzs";
+
+function binaryPath(): string {
+  // Layout produced by the extraResources recipe below.
+  const inResources = join(process.resourcesPath, "7z-bin", BINARY);
+  if (app.isPackaged && existsSync(inResources)) return inResources;
+
+  // asar.unpack: …/app.asar/node_modules/… -> …/app.asar.unpacked/node_modules/…
+  const resolved = getPath();
+  const appPath = app.getAppPath();
+  if (!appPath.endsWith(".asar")) return resolved;
+  return join(`${appPath}.unpacked`, relative(appPath, resolved));
+}
+
+export const sevenZip = createSevenZip({ binaryPath: binaryPath() });
+```
+
+`sevenZip` and `path7z` are bound when the module is imported and cannot be repointed, so a dedicated instance is needed. Every method spawns a process, so run the wrapper in the main process or a utility process and pass results to renderers over IPC; a sandboxed renderer has no `child_process`.
+
+### Ship only the target platform
+
+With `asar.unpack` every platform is packaged and unpacked, which works everywhere and costs the full 36 MB. To ship one directory, copy it outside the archive with `extraResources`, which expands `${os}` and `${arch}`:
+
+```json
+{
+  "files": [
+    "dist/**/*",
+    "package.json",
+    "!node_modules/7z-bin/bin${/*}"
+  ],
+  "extraResources": [
+    { "from": "node_modules/7z-bin/bin/${os}/${arch}", "to": "7z-bin" }
+  ]
+}
+```
+
+`${os}` expands to `mac`, `linux` or `win`, exactly the directory names, and `${arch}` is the architecture being built rather than the one of the build machine, so cross-compiling picks the right directory. The binary lands in `resources/7z-bin`, outside the archive, which is the first path checked by the resolver above.
+
+Only negations reach dependency files. electron-builder copies production dependencies with `**/*` plus the `!` patterns from `files`, and ignores positive `node_modules/...` patterns for them. The frequent pair `!node_modules/x/bin/**` followed by `node_modules/x/bin/${os}/${arch}/**` therefore removes the binaries instead of trimming them; the build succeeds and the first archive operation fails.
+
+| Build target | Directory to keep | Note |
+| :--- | :--- | :--- |
+| Windows x64 / arm64 / ia32 | `bin/win/<arch>` | `7z.exe` together with the `7z.dll` next to it |
+| macOS x64 / arm64 | `bin/mac/<arch>` | `7zz` |
+| macOS universal | `bin/mac/x64` and `bin/mac/arm64` | `${arch}` is `universal`, which names no directory, so `extraResources` copies nothing; use `asar.unpack` or two entries |
+| Linux x64 / arm64 | `bin/linux/<arch>` | `7zzs` |
+| Linux 32-bit ARM | `bin/linux/arm` | `${arch}` expands to `armv7l`; write `arm` literally |
+
+electron-forge has no macros in `packagerConfig`, so the tree has to be pruned in a hook. `packageAfterCopy` runs inside Electron Packager's `afterCopy` and therefore before the asar is written:
+
+```js
+const { readdir, rm } = require("node:fs/promises");
+const { join } = require("node:path");
+
+const DIRECTORY = { win32: "win", darwin: "mac", linux: "linux" };
+
+module.exports = {
+  packagerConfig: {
+    asar: { unpack: "**/node_modules/7z-bin/bin/**" },
+  },
+  hooks: {
+    packageAfterCopy: async (_config, buildPath, _version, platform, arch) => {
+      const bin = join(buildPath, "node_modules", "7z-bin", "bin");
+      const keepOs = DIRECTORY[platform];
+      const keepArch = arch === "armv7l" ? "arm" : arch;
+      for (const entry of await readdir(bin)) {
+        if (entry !== keepOs && entry !== "version.json") {
+          await rm(join(bin, entry), { recursive: true, force: true });
+        }
+      }
+      for (const entry of await readdir(join(bin, keepOs))) {
+        if (entry !== keepArch) {
+          await rm(join(bin, keepOs, entry), { recursive: true, force: true });
+        }
+      }
+    },
+  },
+};
+```
+
+Trimming is optional. Shipping every platform is correct and keeps the build configuration unchanged when the target architecture changes; it only makes the package larger.
 
 ## Automated binary updates
 

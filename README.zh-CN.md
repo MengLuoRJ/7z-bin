@@ -53,51 +53,26 @@
 - 压缩 / 解压：7z、xz、ZIP、GZIP、BZIP2 和 TAR
 - 仅解压：lzma、CAB、ZSTD。
 
-## 从 7zip-bin 迁移
+## `path7z`
 
-本仓库 fork 自 [`7zip-bin`](https://github.com/develar/7zip-bin)，但两者打包的二进制不同：`7zip-bin` 是独立版 `7za`，本包是全功能 `7z` / `7zz`。体积更大（解压后全平台约 36 MB，`7zip-bin` 约 12 MB），但支持更多格式和功能。
+`path7z` 是随包发布的、当前平台二进制的绝对路径，对应 `7zip-bin` 的 `path7za`。共享的 `sevenZip` 实例用它启动进程。
 
-迁移时更换依赖名和导入名即可，调用方式不变：
+```js
+import { path7z, getPath, getBinDir, path7x } from "7z-bin";
 
-```diff
-- const { path7za } = require("7zip-bin")
-+ const { path7z } = require("7z-bin")
+path7z;      // …/node_modules/7z-bin/bin/win/x64/7z.exe
+getPath();   // 重新解析，调用时才会应用 USE_SYSTEM_7Z
+getBinDir(); // …/node_modules/7z-bin/bin
+path7x;      // …/node_modules/7z-bin/dist/7x.sh
 ```
 
-名称与环境变量的对应关系：
-
-| `7zip-bin` | `7z-bin` | 备注 |
+| `process.platform` | `process.arch` | `path7z` 指向 |
 | :--- | :--- | :--- |
-| `path7za` | `path7z` | 仅提供新名称，未保留旧别名 |
-| `path7x` | `path7x` | 同名，仍指向 `7x.sh` |
-| `USE_SYSTEM_7ZA` | `USE_SYSTEM_7Z` | 改用 `PATH` 中的系统 `7z` |
-| `SZA_PATH` | `SZ_PATH` | `7x.sh` 调用的 7-Zip 程序 |
-| `SZA_ARCHIVE_TYPE` | `SZ_ARCHIVE_TYPE` | 默认 `xz` |
-| `SZA_COMPRESSION_LEVEL` | `SZ_COMPRESSION_LEVEL` | 默认 `9` |
+| `win32` | `x64`、`arm64`、`ia32`、`arm` | `bin/win/<arch>/7z.exe` |
+| `darwin` | `x64`、`arm64` | `bin/mac/<arch>/7zz` |
+| `linux` | `x64`、`arm64`、`ia32`、`arm` | `bin/linux/<arch>/7zzs` |
 
-## 7x.sh
-
-`7x.sh` 是一个从 `7zip-bin` 继承而来的脚本文件，其将 7-Zip 作为管道过滤器使用：不落中间文件，stdin 进、stdout 出。不带参数时压缩 stdin（默认 xz），带 `-d` 时把 stdin 解压到 stdout。
-
-```bash
-# 压缩：目录 → tar 流 → xz 流
-tar -cf - ./app | SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh > app.tar.xz
-
-# 解压：xz 流 → tar 流 → 目录
-SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh -d < app.tar.xz | tar -xf -
-```
-
-它读取三个环境变量：
-
-| 变量 | 默认值 | 作用 |
-| :--- | :--- | :--- |
-| `SZ_PATH` | `7z` | 实际调用的 7-Zip 程序，建议传绝对路径；不会自动取本包的 `path7z` |
-| `SZ_ARCHIVE_TYPE` | `xz` | 输出容器类型，作为 `-t` 参数传入 |
-| `SZ_COMPRESSION_LEVEL` | `9` | 压缩级别，作为 `-mx` 参数传入 |
-
-这三个变量只影响 `7x.sh`，对直接调用 `path7z` 创建的归档没有任何作用——想改压缩级别，需要在调用 `path7z` 时自己传 `-mx`。
-
-脚本只在类 Unix 环境可用（需要 bash），只识别 `-d` 一个开关，且 stderr 被丢弃、失败只能看退出码。源码在 `src/7x.sh`，构建时复制到 `dist/7x.sh`，由 `path7x` 导出。
+要换用其他二进制（系统 7-Zip、本地编译的版本、Electron 打包后解压出来的副本），使用 `createSevenZip({ binaryPath })`，详见 [在 Electron 中使用](#在-electron-中使用)。
 
 ## 编程接口
 
@@ -154,6 +129,172 @@ const raw = await sevenZip.cmd(["l", "-ba", "--", "out.zip"]);
 - 每个方法都支持 `password`、`timeout`、`cwd` 和 `signal`。密码以 `-p` 参数传递，进程列表中可见。
 - `cmd` 是底层逃生通道（`i`、`b`、`-u` 规则、`-sfx`、`-v` 等）。它不做任何校验、不解析输出，参数向量由调用方负责；名字可能以 `-` 开头时记得加 `--`。它会在动词后注入 `-sccUTF-8`（除非你自己传了 `-scc` 开关）、在传了 `onProgress` 时加 `-bsp1`，并把 `options.input` 写入 stdin 供 `-si` 使用。
 - 失败时 reject `SevenZipError`、`SevenZipTimeoutError` 或 `SevenZipPathError`；真正执行过进程的会带上 `result`（`command`、`args`、`exitCode`、`stdout`、`stderr`）。
+
+## 从 7zip-bin 迁移
+
+本仓库 fork 自 [`7zip-bin`](https://github.com/develar/7zip-bin)，但两者打包的二进制不同：`7zip-bin` 是独立版 `7za`，本包是全功能 `7z` / `7zz`。体积更大（解压后全平台约 36 MB，`7zip-bin` 约 12 MB），但支持更多格式和功能。
+
+迁移时更换依赖名和导入名即可，调用方式不变：
+
+```diff
+- const { path7za } = require("7zip-bin")
++ const { path7z } = require("7z-bin")
+```
+
+名称与环境变量的对应关系：
+
+| `7zip-bin` | `7z-bin` | 备注 |
+| :--- | :--- | :--- |
+| `path7za` | `path7z` | 仅提供新名称，未保留旧别名 |
+| `path7x` | `path7x` | 同名，仍指向 `7x.sh` |
+| `USE_SYSTEM_7ZA` | `USE_SYSTEM_7Z` | 改用 `PATH` 中的系统 `7z` |
+| `SZA_PATH` | `SZ_PATH` | `7x.sh` 调用的 7-Zip 程序 |
+| `SZA_ARCHIVE_TYPE` | `SZ_ARCHIVE_TYPE` | 默认 `xz` |
+| `SZA_COMPRESSION_LEVEL` | `SZ_COMPRESSION_LEVEL` | 默认 `9` |
+
+### 7x.sh
+
+`7x.sh` 是一个从 `7zip-bin` 继承而来的脚本文件，其将 7-Zip 作为管道过滤器使用：不落中间文件，stdin 进、stdout 出。不带参数时压缩 stdin（默认 xz），带 `-d` 时把 stdin 解压到 stdout。
+
+```bash
+# 压缩：目录 → tar 流 → xz 流
+tar -cf - ./app | SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh > app.tar.xz
+
+# 解压：xz 流 → tar 流 → 目录
+SZ_PATH=/abs/path/to/7zz ./node_modules/7z-bin/dist/7x.sh -d < app.tar.xz | tar -xf -
+```
+
+它读取三个环境变量：
+
+| 变量 | 默认值 | 作用 |
+| :--- | :--- | :--- |
+| `SZ_PATH` | `7z` | 实际调用的 7-Zip 程序，建议传绝对路径；不会自动取本包的 `path7z` |
+| `SZ_ARCHIVE_TYPE` | `xz` | 输出容器类型，作为 `-t` 参数传入 |
+| `SZ_COMPRESSION_LEVEL` | `9` | 压缩级别，作为 `-mx` 参数传入 |
+
+这三个变量只影响 `7x.sh`，对直接调用 `path7z` 创建的归档没有任何作用——想改压缩级别，需要在调用 `path7z` 时自己传 `-mx`。
+
+脚本只在类 Unix 环境可用（需要 bash），只识别 `-d` 一个开关，且 stderr 被丢弃、失败只能看退出码。源码在 `src/7x.sh`，构建时复制到 `dist/7x.sh`，由 `path7x` 导出。
+
+## 在 Electron 中使用
+
+打包后有两处需要处理：`bin/` 位于 `app.asar` 内部，`child_process.spawn` 无法执行它；包里带着全部平台，解包后 36 MB，而一个应用只需要其中几 MB。
+
+### 从 asar 中解包 `bin/`
+
+Electron 会接管 `fs`，所以 `existsSync` 即使指向归档内部也返回 `true`，但启动进程会以 `ENOENT` 失败。electron-builder 在 `electron-builder.json` 或 `package.json` 的 `build` 字段中配置：
+
+```json
+{
+  "asar": {
+    "unpack": "**/node_modules/7z-bin/bin/**"
+  }
+}
+```
+
+v26 及之前用 `asarUnpack` 效果相同，v27 起只读 `asar.unpack`。electron-forge 在 `forge.config.js` 中配置：
+
+```js
+module.exports = {
+  packagerConfig: {
+    asar: { unpack: "**/node_modules/7z-bin/bin/**" },
+  },
+};
+```
+
+`@electron-forge/plugin-auto-unpack-natives` 处理不了这种情况，它只解包 `.node` 原生模块。
+
+### 运行时重定向路径
+
+`getPath()` 与 `path7z` 在模块被导入时求值，基准是 `dist/index.mjs` 所在位置。打包后这个文件在 `…/resources/app.asar/node_modules/7z-bin/dist/index.mjs`，算出来的二进制路径落在归档内部。启动时解析一次即可：
+
+```ts
+import { app } from "electron";
+import { existsSync } from "node:fs";
+import { join, relative } from "node:path";
+import { createSevenZip, getPath } from "7z-bin";
+
+const BINARY = process.platform === "win32" ? "7z.exe" : process.platform === "darwin" ? "7zz" : "7zzs";
+
+function binaryPath(): string {
+  // 下面 extraResources 方案产生的目录结构。
+  const inResources = join(process.resourcesPath, "7z-bin", BINARY);
+  if (app.isPackaged && existsSync(inResources)) return inResources;
+
+  // asar.unpack：…/app.asar/node_modules/… → …/app.asar.unpacked/node_modules/…
+  const resolved = getPath();
+  const appPath = app.getAppPath();
+  if (!appPath.endsWith(".asar")) return resolved;
+  return join(`${appPath}.unpacked`, relative(appPath, resolved));
+}
+
+export const sevenZip = createSevenZip({ binaryPath: binaryPath() });
+```
+
+`sevenZip` 与 `path7z` 在导入时就已绑定，无法改指向，所以需要一个独立实例。每个方法都会启动子进程，应在主进程或 utility process 中调用，再把结果通过 IPC 交给渲染进程；沙箱中的渲染进程没有 `child_process`。
+
+### 只打包目标平台
+
+用 `asar.unpack` 会把所有平台都打进包并解包，任何目标都能跑，代价是完整的 36 MB。只想带一个目录，就用 `extraResources` 把它放到归档之外，该字段支持 `${os}` 与 `${arch}`：
+
+```json
+{
+  "files": [
+    "dist/**/*",
+    "package.json",
+    "!node_modules/7z-bin/bin${/*}"
+  ],
+  "extraResources": [
+    { "from": "node_modules/7z-bin/bin/${os}/${arch}", "to": "7z-bin" }
+  ]
+}
+```
+
+`${os}` 展开为 `mac`、`linux` 或 `win`，正好就是目录名；`${arch}` 是目标架构而非构建机架构，交叉编译时也能选中正确目录。二进制最终落在 `resources/7z-bin`，位于归档之外，上面那段解析代码会优先取这里。
+
+对依赖文件只有排除模式有效。electron-builder 复制生产依赖时使用 `**/*` 加上 `files` 里以 `!` 开头的模式，正向的 `node_modules/...` 模式对它们不起作用。因此常见的「先 `!node_modules/x/bin/**` 再 `node_modules/x/bin/${os}/${arch}/**`」写法会把二进制删掉而不是裁剪，构建照样成功，第一次压缩或解压才报错。
+
+| 构建目标 | 保留目录 | 说明 |
+| :--- | :--- | :--- |
+| Windows x64 / arm64 / ia32 | `bin/win/<arch>` | `7z.exe` 连同旁边的 `7z.dll` |
+| macOS x64 / arm64 | `bin/mac/<arch>` | `7zz` |
+| macOS universal | `bin/mac/x64` 与 `bin/mac/arm64` | 此时 `${arch}` 是 `universal`，不对应任何目录，`extraResources` 复制不到东西；改用 `asar.unpack` 或写两条记录 |
+| Linux x64 / arm64 | `bin/linux/<arch>` | `7zzs` |
+| Linux 32 位 ARM | `bin/linux/arm` | `${arch}` 展开为 `armv7l`，这里要字面写 `arm` |
+
+electron-forge 的 `packagerConfig` 不支持宏，只能在钩子里裁剪。`packageAfterCopy` 在 Electron Packager 的 `afterCopy` 阶段执行，早于 asar 生成：
+
+```js
+const { readdir, rm } = require("node:fs/promises");
+const { join } = require("node:path");
+
+const DIRECTORY = { win32: "win", darwin: "mac", linux: "linux" };
+
+module.exports = {
+  packagerConfig: {
+    asar: { unpack: "**/node_modules/7z-bin/bin/**" },
+  },
+  hooks: {
+    packageAfterCopy: async (_config, buildPath, _version, platform, arch) => {
+      const bin = join(buildPath, "node_modules", "7z-bin", "bin");
+      const keepOs = DIRECTORY[platform];
+      const keepArch = arch === "armv7l" ? "arm" : arch;
+      for (const entry of await readdir(bin)) {
+        if (entry !== keepOs && entry !== "version.json") {
+          await rm(join(bin, entry), { recursive: true, force: true });
+        }
+      }
+      for (const entry of await readdir(join(bin, keepOs))) {
+        if (entry !== keepArch) {
+          await rm(join(bin, keepOs, entry), { recursive: true, force: true });
+        }
+      }
+    },
+  },
+};
+```
+
+裁剪是可选的。全平台一起打包同样正确，而且目标架构变化时不用改构建配置，代价只是包更大。
 
 ## 二进制自动更新
 

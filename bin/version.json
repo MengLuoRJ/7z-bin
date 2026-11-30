@@ -21,6 +21,10 @@
       "sha256": "50a38e90c7b92bda0c15c3af32d5f85e0e5c2762ce5d5518b3c0e3ca321c2510"
     },
     {
+      "name": "7z2606-mac-x64.tar.xz",
+      "sha256": "3af68b124052da7fc2a246c96b0bea6a68bfee389baa788f4cead1a133445586"
+    },
+    {
       "name": "7z2606-mac.tar.xz",
       "sha256": "b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd"
     },
@@ -92,7 +96,7 @@
     },
     {
       "path": "mac/x64/7zz",
-      "sha256": "56cf8eb2fdc6f9c0ac5d7a3cd238505814ac8ed6b88a7c64a7e3256036252c60"
+      "sha256": "d54aa0864244abeef158772fbde3dd9bac2b93a54c564a76c4334c5a8bcaf35a"
     },
     {
       "path": "mac/x64/License.txt",

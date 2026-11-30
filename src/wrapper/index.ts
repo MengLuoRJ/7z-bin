@@ -46,7 +46,6 @@ export type {
   SevenZipWrapperOptions,
 } from "./types";
 export {
-  createSevenZipError,
   SevenZipError,
   SevenZipPathError,
   SevenZipTimeoutError,
@@ -55,8 +54,8 @@ export {
 /**
  * Promise based facade over the bundled 7-Zip binary.
  *
- * The default exports below (`sevenZip`, `quick`) share one instance bound to
- * `path7z`; create your own when you need another binary or another env.
+ * `sevenZip` is one instance bound to `path7z`; create your own when you need
+ * another binary or another environment.
  */
 export class SevenZipWrapper implements SevenZipCommandApi {
   readonly binaryPath: string;
@@ -196,28 +195,5 @@ export function createSevenZip(options?: SevenZipWrapperOptions): SevenZipWrappe
 }
 
 export const sevenZip = createSevenZip();
-
-/**
- * One liners for the common cases, on top of the shared `sevenZip` instance.
- * `zip` / `sevenz` rebuild the target archive instead of merging into it.
- */
-export const quick = {
-  zip: (files: string | string[], output: string): Promise<SevenZipResult> =>
-    sevenZip.create(output, files, {
-      archiveType: "zip",
-      compressionLevel: 9,
-      ifExists: "replace",
-    }),
-  sevenz: (files: string | string[], output: string): Promise<SevenZipResult> =>
-    sevenZip.create(output, files, {
-      archiveType: "7z",
-      compressionLevel: 9,
-      ifExists: "replace",
-    }),
-  extract: (archive: string, outputDir?: string): Promise<SevenZipResult> =>
-    sevenZip.extract(archive, { outputDir }),
-  list: (archive: string): Promise<SevenZipListResult> => sevenZip.list(archive),
-  test: (archive: string): Promise<SevenZipResult> => sevenZip.test(archive),
-};
 
 export default sevenZip;

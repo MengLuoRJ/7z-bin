@@ -173,12 +173,11 @@ export declare class SevenZipPathError extends SevenZipError {
   readonly path: string;
   constructor(path: string);
 }
-export declare function createSevenZipError(result: SevenZipResult): SevenZipError;
 /**
  * Promise based facade over the bundled 7-Zip binary.
  *
- * The default exports below (`sevenZip`, `quick`) share one instance bound to
- * `path7z`; create your own when you need another binary or another env.
+ * `sevenZip` is one instance bound to `path7z`; create your own when you need
+ * another binary or another environment.
  */
 export declare class SevenZipWrapper implements SevenZipCommandApi {
   readonly binaryPath: string;
@@ -206,15 +205,4 @@ export declare class SevenZipWrapper implements SevenZipCommandApi {
 }
 export declare function createSevenZip(options?: SevenZipWrapperOptions): SevenZipWrapper;
 export declare const sevenZip: SevenZipWrapper;
-/**
- * One liners for the common cases, on top of the shared `sevenZip` instance.
- * `zip` / `sevenz` rebuild the target archive instead of merging into it.
- */
-export declare const quick: {
-  zip: (files: string | string[], output: string) => Promise<SevenZipResult>;
-  sevenz: (files: string | string[], output: string) => Promise<SevenZipResult>;
-  extract: (archive: string, outputDir?: string) => Promise<SevenZipResult>;
-  list: (archive: string) => Promise<SevenZipListResult>;
-  test: (archive: string) => Promise<SevenZipResult>;
-};
 export type { SevenZipAddOptions, SevenZipCmdOptions, SevenZipCommandApi, SevenZipCommonOptions, SevenZipCompressionLevel, SevenZipCreateOptions, SevenZipCreateStreamOptions, SevenZipEntry, SevenZipExtractOptions, SevenZipHashAlgorithm, SevenZipListOptions, SevenZipListResult, SevenZipProgress, SevenZipReadFileOptions, SevenZipRenamePair, SevenZipResult, SevenZipStreamAddOptions, SevenZipTreeNode, SevenZipUpdateOptions, SevenZipWrapperOptions };

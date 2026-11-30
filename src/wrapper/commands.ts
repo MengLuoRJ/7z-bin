@@ -13,7 +13,10 @@ import { assertPathExists, parseTechnicalList, SevenZipRunner } from "./runner";
 import { reportSevenZipWarning } from "./warnings";
 import type {
   SevenZipAddOptions,
+  SevenZipCmdOptions,
   SevenZipCommonOptions,
+  SevenZipCreateOptions,
+  SevenZipCreateStreamOptions,
   SevenZipExtractOptions,
   SevenZipHashAlgorithm,
   SevenZipListOptions,
@@ -21,13 +24,31 @@ import type {
   SevenZipReadFileOptions,
   SevenZipRenamePair,
   SevenZipResult,
+  SevenZipStreamAddOptions,
   SevenZipTreeNode,
+  SevenZipUpdateOptions,
 } from "./types";
 
 export function createCommands(runner: SevenZipRunner) {
   return {
+    create: (archive: string, files: string | string[], options?: SevenZipCreateOptions) =>
+      create(runner, archive, files, options),
     add: (archive: string, files: string | string[], options?: SevenZipAddOptions) =>
       add(runner, archive, files, options),
+    update: (archive: string, files: string | string[], options?: SevenZipUpdateOptions) =>
+      update(runner, archive, files, options),
+    createFromStream: (
+      archive: string,
+      input: Readable | Buffer | string,
+      options?: SevenZipCreateStreamOptions,
+    ) => createFromStream(runner, archive, input, options),
+    addFromStream: (
+      archive: string,
+      input: Readable | Buffer | string,
+      options?: SevenZipStreamAddOptions,
+    ) => addFromStream(runner, archive, input, options),
+    move: (files: string | string[], archive: string, options?: SevenZipAddOptions) =>
+      move(runner, files, archive, options),
     extract: (archive: string, options?: SevenZipExtractOptions) =>
       extract(runner, archive, options),
     extractExact: (
@@ -40,8 +61,8 @@ export function createCommands(runner: SevenZipRunner) {
     listTree: (archive: string, options?: SevenZipListOptions) =>
       listTree(runner, archive, options),
     test: (archive: string, options?: SevenZipCommonOptions) => test(runner, archive, options),
-    delete: (archive: string, files: string | string[], options?: SevenZipCommonOptions) =>
-      deleteFiles(runner, archive, files, options),
+    remove: (archive: string, files: string | string[], options?: SevenZipCommonOptions) =>
+      remove(runner, archive, files, options),
     rename: (
       archive: string,
       pairs: ReadonlyArray<SevenZipRenamePair>,
@@ -64,27 +85,81 @@ export function createCommands(runner: SevenZipRunner) {
       encoding?: BufferEncoding,
       options?: SevenZipReadFileOptions,
     ) => readTextFile(runner, archive, file, encoding, options),
+    cmd: (args: string[], options?: SevenZipCmdOptions) => cmd(runner, args, options),
   };
 }
 
+/**
+ * Adds or updates entries in `archive`. Existing entries with different names
+ * are kept, so the result is the archive plus this call, never a rebuild; use
+ * `create()` when the archive should only hold the given files.
+ */
 export async function add(
   runner: SevenZipRunner,
   archive: string,
   files: string | string[],
   options: SevenZipAddOptions = {},
 ): Promise<SevenZipResult> {
-  const args = ["a", archive, ...toArray(files), ...commonSwitches(options)];
-  if (options.archiveType) args.push(`-t${options.archiveType}`);
-  if (options.compressionLevel !== undefined) args.push(`-mx=${options.compressionLevel}`);
-  if (options.compressionMethod) args.push(`-m0=${options.compressionMethod}`);
-  if (options.encryptFileNames) args.push("-mhe=on");
-  // Opt-in only: the bare 7-Zip command line does not recurse into
-  // subdirectories for wildcard inputs, and neither do we.
-  if (options.recursive === true) args.push("-r");
-  if (options.solid !== undefined) args.push(`-ms=${options.solid ? "on" : "off"}`);
-  if (options.threads !== undefined) args.push(`-mmt=${options.threads}`);
-  appendPatterns(args, "-x!", options.exclude);
+  return runner.run(archiveArgs("a", archive, toArray(files), options), options);
+}
+
+/**
+ * Adds entries 7-Zip considers newer than the archived copy and leaves the
+ * rest untouched (`u`). Only the modification time is compared, so a file with
+ * changed content but an older timestamp is skipped; use `add()` to overwrite
+ * unconditionally.
+ */
+export async function update(
+  runner: SevenZipRunner,
+  archive: string,
+  files: string | string[],
+  options: SevenZipUpdateOptions = {},
+): Promise<SevenZipResult> {
+  const args = archiveArgs("u", archive, toArray(files), options);
+  if (options.deleteMissing) args.push("-uq0");
   return runner.run(args, options);
+}
+
+/** Builds `archive` from scratch so it only contains `files`. */
+export async function create(
+  runner: SevenZipRunner,
+  archive: string,
+  files: string | string[],
+  options: SevenZipCreateOptions = {},
+): Promise<SevenZipResult> {
+  await prepareCreate(archive, options.ifExists);
+  return runner.run(archiveArgs("a", archive, toArray(files), options), options);
+}
+
+/** Adds a single entry read from a stream or buffer (`-si`). */
+export async function addFromStream(
+  runner: SevenZipRunner,
+  archive: string,
+  input: Readable | Buffer | string,
+  options: SevenZipStreamAddOptions = {},
+): Promise<SevenZipResult> {
+  return runner.run(archiveArgs("a", archive, [streamSelector(options)], options), options, input);
+}
+
+/** Like `create()`, but the content comes from a stream or buffer. */
+export async function createFromStream(
+  runner: SevenZipRunner,
+  archive: string,
+  input: Readable | Buffer | string,
+  options: SevenZipCreateStreamOptions = {},
+): Promise<SevenZipResult> {
+  await prepareCreate(archive, options.ifExists);
+  return runner.run(archiveArgs("a", archive, [streamSelector(options)], options), options, input);
+}
+
+/** Packs `files` and deletes them from disk afterwards (`-sdel`). */
+export async function move(
+  runner: SevenZipRunner,
+  files: string | string[],
+  archive: string,
+  options: SevenZipAddOptions = {},
+): Promise<SevenZipResult> {
+  return runner.run([...archiveArgs("a", archive, toArray(files), options), "-sdel"], options);
 }
 
 export async function extract(
@@ -180,7 +255,7 @@ export async function test(
   return runner.run(["t", archive, ...commonSwitches(options)], options);
 }
 
-export async function deleteFiles(
+export async function remove(
   runner: SevenZipRunner,
   archive: string,
   files: string | string[],
@@ -356,6 +431,42 @@ export async function readTextFile(
 }
 
 /**
+ * Escape hatch: hands `args` to the binary verbatim, so anything the typed
+ * methods do not cover (`i`, `b`, `-v`, `-sfx`, `-u` rules, …) is reachable.
+ * Nothing is parsed, validated or escaped — the caller owns the argv.
+ *
+ * Two switches are added when the caller has not chosen them already:
+ * `-sccUTF-8`, so `stdout`/`stderr` stay decodable as UTF-8, and `-bsp1` when
+ * `onProgress` is set. `options.password` becomes `-p` unless a password switch
+ * is already present. Injected switches go right behind the verb, never after
+ * `--`, where 7-Zip would read them as file names.
+ */
+export async function cmd(
+  runner: SevenZipRunner,
+  args: string[],
+  options: SevenZipCmdOptions = {},
+): Promise<SevenZipResult> {
+  if (!args.length || args.some((arg) => typeof arg !== "string")) {
+    throw new SevenZipError("cmd() needs at least one string argument, e.g. cmd([\"l\", archive])");
+  }
+  const argv = [...args];
+  // Only the part before `--` holds switches; anything after it is a file name,
+  // so an injected switch must sit right behind the verb.
+  const stop = argv.indexOf("--");
+  const switches = stop === -1 ? argv : argv.slice(0, stop);
+  const injected: string[] = [];
+  if (!switches.some((arg) => arg.startsWith("-scc"))) injected.push("-sccUTF-8");
+  if (options.onProgress && !switches.some((arg) => arg.startsWith("-bsp"))) {
+    injected.push("-bsp1");
+  }
+  if (options.password && !switches.some((arg) => arg.startsWith("-p"))) {
+    injected.push(`-p${options.password}`);
+  }
+  argv.splice(1, 0, ...injected);
+  return runner.run(argv, options, options.input);
+}
+
+/**
  * Switches shared by every command. `-sccUTF-8` keeps the console messages
  * UTF-8 so `stdout` can be decoded as UTF-8 on Windows; `-bsp1` is only added
  * when the caller actually wants progress, because it mixes progress ticks
@@ -366,6 +477,62 @@ function commonSwitches(options: SevenZipCommonOptions): string[] {
   if (options.onProgress) switches.push("-bsp1");
   if (options.password) switches.push(`-p${options.password}`);
   return switches;
+}
+
+/**
+ * Argument vector shared by every archiving command (`a`, `u`). `inputs` holds
+ * file paths, or the `-si` selector for streamed input.
+ */
+function archiveArgs(
+  verb: "a" | "u",
+  archive: string,
+  inputs: string[],
+  options: SevenZipAddOptions,
+): string[] {
+  const args = [verb, archive, ...inputs, ...commonSwitches(options)];
+  if (options.archiveType) args.push(`-t${options.archiveType}`);
+  if (options.compressionLevel !== undefined) args.push(`-mx=${options.compressionLevel}`);
+  if (options.compressionMethod) args.push(`-m0=${options.compressionMethod}`);
+  if (options.encryptFileNames) args.push("-mhe=on");
+  // Opt-in only: the bare 7-Zip command line does not recurse into
+  // subdirectories for wildcard inputs, and neither do we.
+  if (options.recursive === true) args.push("-r");
+  if (options.solid !== undefined) args.push(`-ms=${options.solid ? "on" : "off"}`);
+  if (options.threads !== undefined) args.push(`-mmt=${options.threads}`);
+  if (options.volumeSize !== undefined) args.push(`-v${formatVolumeSize(options.volumeSize)}`);
+  appendPatterns(args, "-x!", options.exclude);
+  return args;
+}
+
+function streamSelector(options: SevenZipStreamAddOptions): string {
+  return `-si${options.entryName ?? ""}`;
+}
+
+function formatVolumeSize(size: number | string): string {
+  if (typeof size === "number") {
+    if (!Number.isFinite(size) || size <= 0) {
+      throw new SevenZipError(`Invalid volume size: ${size}`);
+    }
+    return String(Math.trunc(size));
+  }
+  if (!/^\d+[bkmg]?$/i.test(size)) throw new SevenZipError(`Invalid volume size: ${size}`);
+  return size;
+}
+
+/**
+ * `create()` must not silently merge into an existing archive, so the file is
+ * either rejected or removed before 7-Zip runs.
+ */
+async function prepareCreate(
+  archive: string,
+  ifExists: SevenZipCreateOptions["ifExists"] = "fail",
+): Promise<void> {
+  if (!existsSync(archive)) return;
+  if (ifExists === "replace") {
+    await rm(archive, { force: true });
+    return;
+  }
+  throw new SevenZipError(`Archive already exists: ${archive}`);
 }
 
 function appendPatterns(args: string[], prefix: "-i!" | "-x!", patterns?: string[]) {

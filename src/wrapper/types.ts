@@ -74,6 +74,43 @@ export type SevenZipAddOptions = SevenZipCommonOptions & {
   solid?: boolean;
   threads?: number;
   exclude?: string[];
+  /**
+   * Passes `-v`, e.g. `"100m"` or a byte count. The output is then
+   * `archive.001`, `archive.002`, … instead of `archive`.
+   */
+  volumeSize?: number | string;
+};
+
+export type SevenZipCreateOptions = SevenZipAddOptions & {
+  /**
+   * What to do when the archive already exists. `"fail"` (default) refuses to
+   * touch it, `"replace"` deletes it first so the result only holds the files
+   * of this call.
+   */
+  ifExists?: "fail" | "replace";
+};
+
+export type SevenZipStreamAddOptions = SevenZipAddOptions & {
+  /**
+   * Entry name passed through `-si<name>`. 7-Zip falls back to the archive
+   * base name when omitted, which is rarely what you want.
+   */
+  entryName?: string;
+};
+
+export type SevenZipCreateStreamOptions = SevenZipStreamAddOptions & {
+  ifExists?: "fail" | "replace";
+};
+
+export type SevenZipUpdateOptions = SevenZipAddOptions & {
+  /**
+   * Passes `-uq0`, which drops entries that no longer exist on disk. Only the
+   * names covered by the input patterns are considered: archive entries outside
+   * the selection are left alone, because 7-Zip reports them as state `p`
+   * ("in archive, not matched") rather than state `q` ("in archive, missing on
+   * disk").
+   */
+  deleteMissing?: boolean;
 };
 
 export type SevenZipExtractOptions = SevenZipCommonOptions & {
@@ -94,6 +131,11 @@ export type SevenZipReadFileOptions = SevenZipCommonOptions & {
   maxBytes?: number;
 };
 
+export type SevenZipCmdOptions = SevenZipCommonOptions & {
+  /** Written to the child process stdin, which is what `-si` consumes. */
+  input?: Readable | Buffer | string;
+};
+
 export type SevenZipWrapperOptions = {
   binaryPath?: string;
 };
@@ -101,9 +143,34 @@ export type SevenZipWrapperOptions = {
 export type SevenZipRenamePair = readonly [source: string, destination: string];
 
 export type SevenZipCommandApi = {
+  create(
+    archive: string,
+    files: string | string[],
+    options?: SevenZipCreateOptions,
+  ): Promise<SevenZipResult>;
   add(
     archive: string,
     files: string | string[],
+    options?: SevenZipAddOptions,
+  ): Promise<SevenZipResult>;
+  update(
+    archive: string,
+    files: string | string[],
+    options?: SevenZipUpdateOptions,
+  ): Promise<SevenZipResult>;
+  createFromStream(
+    archive: string,
+    input: Readable | Buffer | string,
+    options?: SevenZipCreateStreamOptions,
+  ): Promise<SevenZipResult>;
+  addFromStream(
+    archive: string,
+    input: Readable | Buffer | string,
+    options?: SevenZipStreamAddOptions,
+  ): Promise<SevenZipResult>;
+  move(
+    files: string | string[],
+    archive: string,
     options?: SevenZipAddOptions,
   ): Promise<SevenZipResult>;
   extract(archive: string, options?: SevenZipExtractOptions): Promise<SevenZipResult>;
@@ -116,7 +183,7 @@ export type SevenZipCommandApi = {
   list(archive: string, options?: SevenZipListOptions): Promise<SevenZipListResult>;
   listTree(archive: string, options?: SevenZipListOptions): Promise<SevenZipTreeNode>;
   test(archive: string, options?: SevenZipCommonOptions): Promise<SevenZipResult>;
-  delete(
+  remove(
     archive: string,
     files: string | string[],
     options?: SevenZipCommonOptions,
@@ -140,4 +207,10 @@ export type SevenZipCommandApi = {
     encoding?: BufferEncoding,
     options?: SevenZipReadFileOptions,
   ): Promise<string>;
+  /**
+   * Escape hatch for anything the typed methods do not cover: `args` is handed
+   * to the binary as is. No path is validated, no pattern is escaped and no
+   * output is parsed, so the caller owns the argument vector.
+   */
+  cmd(args: string[], options?: SevenZipCmdOptions): Promise<SevenZipResult>;
 };

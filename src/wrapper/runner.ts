@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { access } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
+import type { Readable } from "node:stream";
 import { path7z } from "../paths";
 import {
   createSevenZipError,
@@ -35,7 +36,11 @@ export class SevenZipRunner {
     });
   }
 
-  run(args: string[], options: SevenZipCommonOptions = {}): Promise<SevenZipResult> {
+  run(
+    args: string[],
+    options: SevenZipCommonOptions = {},
+    input?: Readable | Buffer | string,
+  ): Promise<SevenZipResult> {
     return new Promise((resolve, reject) => {
       if (options.signal?.aborted) {
         reject(abortReason(options));
@@ -81,6 +86,14 @@ export class SevenZipRunner {
       };
       child.stdout.on("error", recordError);
       child.stderr.on("error", recordError);
+      // A broken pipe means 7-Zip stopped reading; anything else is a real
+      // write failure and must fail the call instead of silently truncating
+      // the streamed payload.
+      child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+        if (error.code === "EPIPE") return;
+        recordError(error);
+      });
+      feedStdin(child, input, recordError);
       child.on("error", (error) => {
         if (error.name === "AbortError") abortError ??= error;
         else processError ??= error;
@@ -90,6 +103,7 @@ export class SevenZipRunner {
         settled = true;
         if (timeout) clearTimeout(timeout);
         progress.end();
+        if (isReadable(input) && !input.destroyed) input.destroy();
 
         const result: SevenZipResult = {
           command: args[0] ?? "",
@@ -157,6 +171,31 @@ function abortReason(options: SevenZipCommonOptions): Error {
   const reason = options.signal?.reason as unknown;
   if (reason instanceof Error) return reason;
   return new SevenZipError("7-Zip run aborted");
+}
+
+/**
+ * Sends `input` to the child stdin. Without input stdin is still closed, so a
+ * `-si` read or an interactive password prompt fails fast instead of hanging.
+ */
+function feedStdin(
+  child: ChildProcessWithoutNullStreams,
+  input: Readable | Buffer | string | undefined,
+  recordError: (error: Error) => void,
+): void {
+  if (input === undefined) {
+    child.stdin.end();
+    return;
+  }
+  if (typeof input === "string" || Buffer.isBuffer(input)) {
+    child.stdin.end(input);
+    return;
+  }
+  input.on("error", recordError);
+  input.pipe(child.stdin);
+}
+
+function isReadable(value: unknown): value is Readable {
+  return typeof (value as Readable | undefined)?.pipe === "function";
 }
 
 /**

@@ -1,7 +1,7 @@
 {
   "name": "7z-bin",
   "description": "7-Zip full feature precompiled binaries",
-  "version": "26.6.0",
+  "version": "26.6.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -33,9 +33,9 @@
     "dist"
   ],
   "devDependencies": {
-    "@types/node": "^24.19.4",
+    "@types/node": "^26.6.11",
     "tsdown": "^0.23.7",
-    "typescript": "^5.9.3"
+    "typescript": "^6.0.3"
   },
   "scripts": {
     "build": "tsdown",
@@ -44,6 +44,6 @@
     "prepublish": "npm run build"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=20.11"
   }
 }

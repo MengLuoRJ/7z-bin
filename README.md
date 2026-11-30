@@ -144,6 +144,7 @@ const raw = await sevenZip.cmd(["l", "-ba", "--", "out.zip"]);
 Behaviour worth knowing:
 
 - `add` is incremental and never removes entries, so files deleted from disk stay in the archive as orphans. Use `create` when the archive should mirror the file list exactly.
+- `list` reports `path` with `/` separators on every platform, so a listing is identical on Windows and Unix; the raw string 7-Zip printed is kept in `properties.Path`.
 - `update` compares modification times only, so a file with changed content but an older timestamp is skipped; pass it to `add` to force the write. `deleteMissing: true` drops entries that vanished from disk, but only for names matched by the input patterns — entries outside the selection are reported as "in archive, not matched" and stay.
 - `overwrite` defaults to `"overwrite"` (`-aoa`), so extraction replaces existing files without asking. Pass `"skip"`, `"rename"` or `"rename-existing"` when that matters.
 - `recursive` defaults to `false` and only then adds `-r`, matching the bare 7-Zip command line for wildcard inputs.
@@ -184,8 +185,13 @@ The updater compares file contents, restores Unix executable permissions and
 records asset/file SHA-256 hashes in `bin/version.json`. Every run revalidates
 the assets and repairs incomplete installations, even for an unchanged version.
 Because `releases/latest` is ordered by publication time rather than by version,
-a release older than the one recorded in `bin/version.json` is rejected; delete
-or edit that file to force a rollback.
+a release older than the one recorded in `bin/version.json` is rejected.
+Start the workflow manually with the **force** input ticked (or run
+`node scripts/update-bin.mjs --force` locally) to skip that comparison
+entirely: the recorded version is then not read at all, so a deliberate
+rollback and a corrupt `bin/version.json` both go through. Forcing bypasses
+only the version check — asset sizes, upstream digests and extracted files are
+still validated.
 The workflow rebuilds `dist` and checks the Linux x64 binary and both package
 entry points before creating the PR. It synchronizes package.json and the README
 package version with the upstream version: `26.04` becomes `26.4.0` (the two

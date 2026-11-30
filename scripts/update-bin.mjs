@@ -233,16 +233,19 @@ export function updateReadme(content, version, date) {
 }
 
 export async function updateBinaries({ root = ROOT, release, download = request, extract = extractArchive,
-  allowDowngrade = false } = {}) {
+  force = false } = {}) {
   const plan = planRelease(release);
   // `releases/latest` is ordered by publication time, not by version number: a late hotfix or a
   // re-published older build can win that query. Rewriting every binary backwards would then ship
   // an older (possibly vulnerable) 7-Zip as a normal "update" pull request.
-  const installed = await readInstalledVersion(root);
+  //
+  // `force` is the manual override: the recorded version is not even read, so a downgrade and a
+  // corrupt bin/version.json both proceed. Asset, digest and file validation still run.
+  const installed = force ? null : await readInstalledVersion(root);
   const current = installed === null ? null : releaseNumber(installed);
-  if (!allowDowngrade && current !== null && releaseNumber(release.tag_name) < current) {
+  if (!force && current !== null && releaseNumber(release.tag_name) < current) {
     throw new Error(`Refusing to downgrade from ${installed} to ${release.tag_name}; ` +
-      "delete or edit bin/version.json to force it");
+      "re-run with --force to install it anyway");
   }
   const date = getReleaseDate(release);
   const packageVersion = getPackageVersion(release.tag_name);
@@ -319,9 +322,13 @@ export async function updateBinaries({ root = ROOT, release, download = request,
 }
 
 async function main() {
+  const force = process.argv.includes("--force");
+  if (force) {
+    console.error("--force: skipping the version check, bin/version.json is not consulted");
+  }
   const release = JSON.parse((await request(`https://api.github.com/repos/${REPOSITORY}/releases/latest`,
     { token: process.env.GITHUB_TOKEN })).toString("utf8"));
-  const result = await updateBinaries({ release });
+  const result = await updateBinaries({ release, force });
   console.log(JSON.stringify(result, null, 2));
   if (process.env.GITHUB_OUTPUT) {
     await appendFile(process.env.GITHUB_OUTPUT, Object.entries(result).map(([key, value]) => `${key}=${value}\n`).join(""));

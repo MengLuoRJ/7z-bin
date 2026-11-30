@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "0 0 * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: Install the latest release even when it is not newer than bin/version.json
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -42,7 +47,7 @@ jobs:
 
       - name: Update binaries
         id: update
-        run: node scripts/update-bin.mjs
+        run: node scripts/update-bin.mjs ${{ inputs.force && '--force' || '' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -105,3 +110,4 @@ jobs:
 
             All required assets and files were validated before installation. Asset and extracted file SHA-256 hashes are recorded in `bin/version.json`.
             The package was rebuilt and the Linux x64 binary and ESM/CJS entry points were checked.
+            ${{ inputs.force && 'This run was forced (`--force`), so the version comparison was skipped.' || '' }}

@@ -260,7 +260,34 @@ test("refuses to downgrade below the release recorded in bin/version.json", () =
   assert.equal(deps.count(), 0);
   assert.equal(await readFile(join(root, "bin", "mac", "7zz"), "utf8"), "legacy");
   await assert.rejects(stat(join(root, "bin", "win")), { code: "ENOENT" });
-  assert.equal((await updateBinaries({ root, ...dependencies(), allowDowngrade: true })).changed, true);
+  assert.equal((await updateBinaries({ root, ...dependencies(), force: true })).changed, true);
+}));
+
+test("force skips the version check but still validates downloads", () => fixture(async (root) => {
+  await writeFile(join(root, "bin", "version.json"), JSON.stringify({ version: "26.06", files: [] }));
+  const bad = dependencies({ download: async () => Buffer.from("x") });
+  await assert.rejects(updateBinaries({ root, ...bad, force: true }), /Download size mismatch/);
+  assert.equal(await readFile(join(root, "bin", "mac", "7zz"), "utf8"), "legacy");
+  assert.equal(JSON.parse(await readFile(join(root, "bin", "version.json"), "utf8")).version, "26.06");
+}));
+
+test("force recovers from a corrupt installed manifest", () => fixture(async (root) => {
+  await writeFile(join(root, "bin", "version.json"), "not json");
+  await assert.rejects(updateBinaries({ root, ...dependencies() }), SyntaxError);
+  const result = await updateBinaries({ root, ...dependencies(), force: true });
+  assert.equal(result.version, "26.04");
+  assert.equal(JSON.parse(await readFile(join(root, "bin", "version.json"), "utf8")).version, "26.04");
+}));
+
+test("a forced rerun still repairs files that drifted from the current version", () => fixture(async (root) => {
+  await mkdir(join(root, "bin", "win", "x64"), { recursive: true });
+  const binary = join(root, "bin", "win", "x64", "7z.exe");
+  await writeFile(binary, "OLD!");
+  await updateBinaries({ root, ...dependencies() });
+  await writeFile(binary, "DRIFTED");
+  const changed = await updateBinaries({ root, ...dependencies(), force: true });
+  assert.equal(changed.changed, true);
+  assert.equal(await readFile(binary, "utf8"), "NEW!");
 }));
 
 test("a corrupt installed manifest fails instead of skipping the downgrade check", () => fixture(async (root) => {

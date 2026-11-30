@@ -66,6 +66,14 @@ describe("entry points", () => {
     const result = await custom.test(archive);
     assert.equal(result.exitCode, 0);
   });
+
+  it("keeps internals out of the public entry", async () => {
+    const api = await import("../dist/index.mjs");
+    for (const name of ["SevenZipRunner", "parseTechnicalList", "resolveBinaryPath"]) {
+      assert.equal(api[name], undefined, `${name} should stay internal`);
+    }
+    assert.equal(typeof api.SevenZipWrapper, "function");
+  });
 });
 
 describe("add / list", () => {
@@ -75,8 +83,20 @@ describe("add / list", () => {
     assert.equal(result.command, "l");
     assert.equal(result.exitCode, 0);
     assert.deepEqual(
-      result.entries.map((entry) => entry.path.replaceAll("\\", "/")).sort(),
+      result.entries.map((entry) => entry.path).sort(),
       ["a.txt", "nested", "nested/b.txt", "nested/deep", "nested/deep/c.txt"],
+    );
+  });
+
+  it("normalizes separators to / and keeps the raw path in properties", async () => {
+    const archive = await freshArchive("paths.zip");
+    const { entries } = await sevenZip.list(archive);
+    assert.ok(entries.every((entry) => !entry.path.includes("\\")));
+    const nested = entries.find((entry) => entry.path === "nested/b.txt");
+    assert.ok(nested, "nested/b.txt should be listed with a forward slash");
+    assert.equal(
+      nested.properties.Path,
+      process.platform === "win32" ? "nested\\b.txt" : "nested/b.txt",
     );
   });
 
@@ -184,7 +204,7 @@ describe("hash / remove / rename / test", () => {
     assert.equal(result.command, "d");
     const { entries } = await sevenZip.list(archive);
     assert.deepEqual(
-      entries.map((entry) => entry.path.replaceAll("\\", "/")).sort(),
+      entries.map((entry) => entry.path).sort(),
       ["nested", "nested/b.txt", "nested/deep", "nested/deep/c.txt"],
     );
   });
@@ -225,7 +245,7 @@ describe("create vs add", () => {
     await sevenZip.add(archive, [join(source, "a.txt")], { archiveType: "zip" });
     const { entries } = await sevenZip.list(archive);
     assert.deepEqual(
-      entries.map((entry) => entry.path.replaceAll("\\", "/")).sort(),
+      entries.map((entry) => entry.path).sort(),
       ["a.txt", "nested", "nested/b.txt", "nested/deep", "nested/deep/c.txt"],
     );
   });

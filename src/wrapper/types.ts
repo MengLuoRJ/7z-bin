@@ -24,8 +24,9 @@ export type SevenZipResult = {
 
 export type SevenZipEntry = {
   /**
-   * Path as reported by 7-Zip, using the platform separator (`\` on Windows).
-   * Use `listTree()` when you want normalized `/` separated paths instead.
+   * Path inside the archive, always `/` separated so a listing is identical on
+   * every platform. The raw string 7-Zip printed (native separator) is kept in
+   * `properties.Path` when you need it.
    */
   path: string;
   size?: number;

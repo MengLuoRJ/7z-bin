@@ -51,7 +51,6 @@ export {
   SevenZipPathError,
   SevenZipTimeoutError,
 } from "./errors";
-export { parseTechnicalList, resolveBinaryPath, SevenZipRunner } from "./runner";
 
 /**
  * Promise based facade over the bundled 7-Zip binary.

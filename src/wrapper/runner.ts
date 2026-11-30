@@ -153,7 +153,9 @@ export function parseTechnicalList(output: string): SevenZipEntry[] {
     // The archive header block carries `Type`; every real entry has a path.
     if (!path || properties.Type) continue;
     entries.push({
-      path,
+      // Normalized to `/` so the same archive reports the same paths on every
+      // platform; the raw string stays available in `properties.Path`.
+      path: path.replaceAll("\\", "/"),
       size: parseOptionalNumber(properties.Size),
       packedSize: parseOptionalNumber(properties["Packed Size"]),
       modified: parseOptionalDate(properties.Modified),

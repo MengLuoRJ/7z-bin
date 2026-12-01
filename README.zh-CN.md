@@ -80,7 +80,7 @@ path7x;      // …/node_modules/7z-bin/dist/7x.sh
 除 `path7z` 之外，包内还提供一层基于 Promise 的封装，直接调用包内二进制。它不引入额外依赖，ESM 与 CJS 入口都可用。
 
 ```js
-import { sevenZip, createSevenZip, SevenZipPathError } from "7z-bin";
+import { sevenZip } from "7z-bin";
 
 const result = await sevenZip.create("out.zip", ["src", "package.json"], {
   archiveType: "zip",
@@ -96,6 +96,18 @@ const raw = await sevenZip.cmd(["l", "-ba", "--", "out.zip"]);
 ```
 
 `sevenZip` 是绑定到 `path7z` 的共享实例；`createSevenZip({ binaryPath })` 返回独立实例。两者都是 `SevenZipWrapper` 实例，该类已导出，可直接当作类型使用，也可以配合 `instanceof`。
+
+```js
+import { createSevenZip, SevenZipPathError } from "7z-bin";
+
+const custom = createSevenZip({ binaryPath: "/opt/7zip/7zz" }); // 或指向你自己的 7-Zip
+
+try {
+  await custom.list("missing.7z"); // 归档不存在
+} catch (error) {
+  if (error instanceof SevenZipPathError) console.error(error.path); // "missing.7z"
+}
+```
 
 | 方法 | 对应的 7-Zip 命令 | 说明 |
 | :--- | :--- | :--- |

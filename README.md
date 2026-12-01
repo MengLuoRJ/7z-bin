@@ -86,7 +86,7 @@ To use another binary — a system 7-Zip, a local build, the unpacked copy in a 
 Besides `path7z`, the package ships a promise based wrapper around the bundled binary. It has no additional dependency and works in both the ESM and CJS entry points.
 
 ```js
-import { sevenZip, createSevenZip, SevenZipPathError } from "7z-bin";
+import { sevenZip } from "7z-bin";
 
 const result = await sevenZip.create("out.zip", ["src", "package.json"], {
   archiveType: "zip",
@@ -102,6 +102,18 @@ const raw = await sevenZip.cmd(["l", "-ba", "--", "out.zip"]);
 ```
 
 `sevenZip` is a shared instance bound to `path7z`; `createSevenZip({ binaryPath })` returns an independent one. Both are `SevenZipWrapper` instances, and the class is exported, so it can be used as a type or with `instanceof`.
+
+```js
+import { createSevenZip, SevenZipPathError } from "7z-bin";
+
+const custom = createSevenZip({ binaryPath: "/opt/7zip/7zz" }); // or wherever your 7-Zip lives
+
+try {
+  await custom.list("missing.7z"); // archive does not exist
+} catch (error) {
+  if (error instanceof SevenZipPathError) console.error(error.path); // "missing.7z"
+}
+```
 
 | Method | 7-Zip command | Notes |
 | :--- | :--- | :--- |

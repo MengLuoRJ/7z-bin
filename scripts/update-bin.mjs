@@ -160,6 +160,17 @@ export function getPackageVersion(version) {
   return version.split(".").map(Number).join(".") + ".0";
 }
 
+// The upstream version owns major.minor; the patch number belongs to this package. A published
+// 26.6.1 keeps shipping 26.06 until the upstream release line moves, so refreshing an unchanged
+// bundle must not rewrite package.json back to 26.6.0 (which would also collide with the version
+// already on npm). Only a different release line resets the patch to zero.
+export function resolvePackageVersion(current, version) {
+  const base = getPackageVersion(version);
+  const line = base.split(".").slice(0, 2).join(".");
+  const match = /^(\d+\.\d+)\.\d+$/.exec(typeof current === "string" ? current : "");
+  return match && match[1] === line ? current : base;
+}
+
 // Release numbers are comparable only inside one major digit pair: 26.04 -> 2604, 26.06 -> 2606.
 export function releaseNumber(version) {
   if (typeof version !== "string" || !/^\d{2}\.\d{2}$/.test(version)) return null;
@@ -215,7 +226,7 @@ export async function writeIfChanged(path, content, executable = false) {
 // The Chinese README keeps the same table layout so both files stay in sync.
 const PACKAGE_VERSION_HEADING = /^## (?:Package Version|包版本)[ \t]*\r?\n/m;
 
-export function updateReadme(content, version, date) {
+export function updateReadme(content, version, date, packageVersion = getPackageVersion(version)) {
   const heading = PACKAGE_VERSION_HEADING.exec(content);
   if (!heading) throw new Error("README Package Version section was not found");
   const start = heading.index + heading[0].length;
@@ -224,7 +235,6 @@ export function updateReadme(content, version, date) {
   const section = rest.slice(0, nextSection?.index ?? rest.length);
   const rows = [...section.matchAll(/^\|[ \t]*7z-bin@([^|\r\n]+)\|[ \t]*7-Zip@[^|\r\n]+\|[^\r\n]*/gm)];
   if (!rows.length) throw new Error("README package version table was not found");
-  const packageVersion = getPackageVersion(version);
   if (rows.some((row) => row[1].trim() === packageVersion)) return content;
   const position = start + rows[0].index;
   const newline = heading[0].endsWith("\r\n") ? "\r\n" : "\n";
@@ -248,10 +258,10 @@ export async function updateBinaries({ root = ROOT, release, download = request,
       "re-run with --force to install it anyway");
   }
   const date = getReleaseDate(release);
-  const packageVersion = getPackageVersion(release.tag_name);
   const packagePath = join(root, "package.json");
   const packageContent = await readFile(packagePath, "utf8");
   const pkg = JSON.parse(packageContent);
+  const packageVersion = resolvePackageVersion(pkg.version, release.tag_name);
   pkg.version = packageVersion;
   const nextPackageContent = JSON.stringify(pkg, null, 2) + "\n";
   const work = await mkdtemp(join(tmpdir(), "7z-bin-update-"));
@@ -282,11 +292,13 @@ export async function updateBinaries({ root = ROOT, release, download = request,
         if (error.code === "ENOENT" && name !== "README.md") continue;
         throw error;
       }
-      readmes.push({ path: join(root, name), content: updateReadme(content, release.tag_name, date) });
+      readmes.push({ path: join(root, name), content: updateReadme(content, release.tag_name, date, packageVersion) });
     }
     const manifest = {
       version: release.tag_name,
-      packageVersion,
+      // The release line these binaries came from, not the current package patch: a patch release
+      // ships the same bundle, and the publish scripts only compare major.minor.
+      packageVersion: getPackageVersion(release.tag_name),
       date,
       releaseUrl: `https://github.com/${REPOSITORY}/releases/tag/${release.tag_name}`,
       assets: [...assets].map(([name, { digest }]) => ({ name, sha256: digest })),

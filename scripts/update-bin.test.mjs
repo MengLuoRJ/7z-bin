@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm, writeFile, chmod, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TARGETS, planRelease, verifyAsset, updateBinaries, getPackageVersion, updateReadme, request,
-  releaseNumber } from "./update-bin.mjs";
+import { TARGETS, planRelease, verifyAsset, updateBinaries, getPackageVersion, resolvePackageVersion,
+  updateReadme, request, releaseNumber } from "./update-bin.mjs";
 
 import { verifyBinaryVersion } from "./verify-package.mjs";
 
@@ -178,6 +178,39 @@ test("package versions normalize leading zeros", () => {
   assert.equal(getPackageVersion("24.00"), "24.0.0");
   assert.throws(() => getPackageVersion("26.4"));
 });
+
+test("a published patch version survives a refresh of the same release line", () => {
+  assert.equal(resolvePackageVersion("26.6.1", "26.06"), "26.6.1");
+  assert.equal(resolvePackageVersion("26.6.0", "26.06"), "26.6.0");
+  assert.equal(resolvePackageVersion("26.6.9", "26.06"), "26.6.9");
+  // A different release line starts at patch zero, whatever the previous patch was.
+  assert.equal(resolvePackageVersion("26.6.1", "26.08"), "26.8.0");
+  assert.equal(resolvePackageVersion("0.0.8", "26.04"), "26.4.0");
+  // Anything that is not a plain semver triple is rebuilt from the release.
+  assert.equal(resolvePackageVersion("26.6", "26.06"), "26.6.0");
+  assert.equal(resolvePackageVersion(undefined, "26.04"), "26.4.0");
+});
+
+test("an unchanged bundle does not revert a published patch version", () => fixture(async (root) => {
+  await updateBinaries({ root, ...dependencies() });
+  const readme = join(root, "README.md");
+  const table = await readFile(readme, "utf8");
+  await writeFile(readme, table.replace("| 7z-bin@26.4.0", "| 7z-bin@26.4.1 | 7-Zip@26.04 (2026-10-06) |\n| 7z-bin@26.4.0"));
+  await writeFile(join(root, "package.json"), JSON.stringify({ name: "7z-bin", version: "26.4.1" }, null, 2) + "\n");
+  const manifest = await readFile(join(root, "bin", "version.json"), "utf8");
+
+  const rerun = await updateBinaries({ root, ...dependencies() });
+  assert.equal(rerun.changed, false);
+  assert.equal(rerun.packageVersion, "26.4.1");
+  assert.equal(JSON.parse(await readFile(join(root, "package.json"), "utf8")).version, "26.4.1");
+  assert.equal(await readFile(join(root, "bin", "version.json"), "utf8"), manifest);
+  assert.match(await readFile(readme, "utf8"), /7z-bin@26\.4\.1/);
+
+  const next = await updateBinaries({ root, ...dependencies({ release: splitRelease() }) });
+  assert.equal(next.changed, true);
+  assert.equal(next.packageVersion, "26.6.0");
+  assert.equal(JSON.parse(await readFile(join(root, "package.json"), "utf8")).version, "26.6.0");
+}));
 
 test("updates package metadata and removes previously installed documentation", () => fixture(async (root) => {
   for (const target of TARGETS) {

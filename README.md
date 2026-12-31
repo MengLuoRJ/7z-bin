@@ -23,6 +23,7 @@ The `SZ_` variables used by `7x.sh` play no part in this check; see [7x.sh](#7xs
 
 | `7z-bin` package version | `7-Zip` binaries version |
 | :----------------------- | :----------------------- |
+| 7z-bin@26.7.0 | 7-Zip@26.07 (2026-12-30) |
 | 7z-bin@26.6.1            | 7-Zip@26.06 (2026-11-07) |
 | 7z-bin@26.6.0            | 7-Zip@26.06 (2026-11-07) |
 | 7z-bin@26.4.0            | 7-Zip@26.04 (2026-10-06) |

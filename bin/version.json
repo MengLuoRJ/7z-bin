@@ -1,58 +1,58 @@
 {
-  "version": "26.06",
-  "packageVersion": "26.6.0",
-  "date": "2026-11-07",
-  "releaseUrl": "https://github.com/ip7z/7zip/releases/tag/26.06",
+  "version": "26.07",
+  "packageVersion": "26.7.0",
+  "date": "2026-12-30",
+  "releaseUrl": "https://github.com/ip7z/7zip/releases/tag/26.07",
   "assets": [
     {
-      "name": "7z2606-x64.exe",
-      "sha256": "9b697f65ecc2d9b0152f5ee96d72dde522a7827690349d9307935dacf40f42ec"
+      "name": "7z2607-x64.exe",
+      "sha256": "8e060d5a418d7f546bfe731676c8eccf7955f529f17b15a33bf4059200c37e49"
     },
     {
-      "name": "7z2606.exe",
-      "sha256": "5e38f80c3752de43887e7a99ad10668c14bf64dcc929a636510b54616ea7dec7"
+      "name": "7z2607.exe",
+      "sha256": "7c6d5ef34280b52054b140a7879556bb355e409ca78614f5f93069b2bfe73506"
     },
     {
-      "name": "7z2606-arm64.exe",
-      "sha256": "036a00d478ef81f4b4b85fb37b0f934d558341f3f51aa7d36d2a26454740e625"
+      "name": "7z2607-arm64.exe",
+      "sha256": "bec93af5b000d67803afe3190fff6d4194132fadd77aaf1719eeedbd86b54178"
     },
     {
-      "name": "7z2606-arm.exe",
-      "sha256": "50a38e90c7b92bda0c15c3af32d5f85e0e5c2762ce5d5518b3c0e3ca321c2510"
+      "name": "7z2607-arm.exe",
+      "sha256": "876ca8c6ca72a0ee9be64874cb9f11e4d7fa964533544b771a80ac18c2eb7a76"
     },
     {
-      "name": "7z2606-mac-x64.tar.xz",
-      "sha256": "3af68b124052da7fc2a246c96b0bea6a68bfee389baa788f4cead1a133445586"
+      "name": "7z2607-mac-x64.tar.xz",
+      "sha256": "83490a0d33191e104116c885673b9f1174e78884e70d981dbdc513e027dac359"
     },
     {
-      "name": "7z2606-mac.tar.xz",
-      "sha256": "b6f17920b4240940461dac8ef4009891881ac44d2a5ead625ede2ec8472185dd"
+      "name": "7z2607-mac.tar.xz",
+      "sha256": "c3278c141c50d4dbd3a6e884a88ef25802f1b64bdbdd49ee1525c180c58cf400"
     },
     {
-      "name": "7z2606-linux-x64.tar.xz",
-      "sha256": "2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e"
+      "name": "7z2607-linux-x64.tar.xz",
+      "sha256": "727abe35ce156da6eb45c369467e2d10ca22939b647fe5c011745d9556a55615"
     },
     {
-      "name": "7z2606-linux-x86.tar.xz",
-      "sha256": "53b527b3e5e1e7107abdbfce78bf16ca325b42e78e0b94c17dea1880cbef2e74"
+      "name": "7z2607-linux-x86.tar.xz",
+      "sha256": "7da8cc9918df03d19a4319e818d5cd80df14ad870af6e9a83c7bf5906fdf1d92"
     },
     {
-      "name": "7z2606-linux-arm64.tar.xz",
-      "sha256": "edcc408aacce77da5223728f2eceb5e9f6dc713b8a9df934ad21e2a7f7560627"
+      "name": "7z2607-linux-arm64.tar.xz",
+      "sha256": "0258c6db458e72ea7bdcf7537f5ea7a0668b6427dd87858aebec715a31d6149b"
     },
     {
-      "name": "7z2606-linux-arm.tar.xz",
-      "sha256": "aeac17d8740c10419fb15759d2831a5221e7b8c0fd3f665cb0564fcec5832c59"
+      "name": "7z2607-linux-arm.tar.xz",
+      "sha256": "a40b162395bcbf1199e6cb96a9dd4758a9f29e5569b8b188fe0b32887fadbd21"
     }
   ],
   "files": [
     {
       "path": "win/x64/7z.exe",
-      "sha256": "dc0493429fe28136fcb177a0e77c9875cbb3b0bff5f2f8eeba4df302e98cef76"
+      "sha256": "bb01856d2733130c4ab11c24b102963f18c55d8da331cba117e2b46255f6d99f"
     },
     {
       "path": "win/x64/7z.dll",
-      "sha256": "500db9eb17f3c21b729ba41dd02ecfe1823da05028c7e4ba129084cc74cc364e"
+      "sha256": "aa5c209fe2eb088dc13532fa81b0c8e5d3837343a67688c9e5ff00b640e130d2"
     },
     {
       "path": "win/x64/License.txt",
@@ -60,11 +60,11 @@
     },
     {
       "path": "win/ia32/7z.exe",
-      "sha256": "decacebbb5855e69f70874836c69c90a4f589ea7b13772b90c90bd3c61da0edf"
+      "sha256": "91db54803b359050acb8c772781cd7b43f4fa9e6ba6618dc7a5a2beb7671ff99"
     },
     {
       "path": "win/ia32/7z.dll",
-      "sha256": "af55cda37bb7c02b9dbc91786e33d2a86095ce83878fe79a820ea9e22ab1e5b1"
+      "sha256": "0822af6f0851c38eab89d3eb84a63e414a02ca12a9dee89d6ec2a2d7e2d61d3c"
     },
     {
       "path": "win/ia32/License.txt",
@@ -72,11 +72,11 @@
     },
     {
       "path": "win/arm64/7z.exe",
-      "sha256": "07cf11646461bcd50b81ed015db18af55d9f434126a08f30b8d92c3efaaa744e"
+      "sha256": "7fc7a7f626dd8b62199d6dd7338627b1dec5e8957fb1e54941084bfb5dc71615"
     },
     {
       "path": "win/arm64/7z.dll",
-      "sha256": "61812c2d4ab562c23d1ab0f39d8e591fe5bbf3bf80318652f5bc3e4e9e0c6611"
+      "sha256": "30e70da4b8e297deeb2ae295dac98b0f5ba8d05d94e2e7402754f35bdb11bca8"
     },
     {
       "path": "win/arm64/License.txt",
@@ -84,11 +84,11 @@
     },
     {
       "path": "win/arm/7z.exe",
-      "sha256": "090af0b7ce59324b95770b7641c6f1b016d57b645470e00650a0e745a7f068d8"
+      "sha256": "0236df345577ce3e16bc38f6e67b32df0c5c837017cea3f5b4f9ce2997325f0f"
     },
     {
       "path": "win/arm/7z.dll",
-      "sha256": "7572966d5ca727f6629df0532f5d81f0db76de1169b42a846b66dd858a821e5d"
+      "sha256": "ce3196a1b50047946e4852ff82619ec1137455007cfeefa9bfb865daa1d81bfb"
     },
     {
       "path": "win/arm/License.txt",
@@ -96,7 +96,7 @@
     },
     {
       "path": "mac/x64/7zz",
-      "sha256": "d54aa0864244abeef158772fbde3dd9bac2b93a54c564a76c4334c5a8bcaf35a"
+      "sha256": "36cbf81549b20b83dbee6088c8f8a042ca50e39acfc36eb0f66fd06ddc516496"
     },
     {
       "path": "mac/x64/License.txt",
@@ -104,7 +104,7 @@
     },
     {
       "path": "mac/arm64/7zz",
-      "sha256": "56cf8eb2fdc6f9c0ac5d7a3cd238505814ac8ed6b88a7c64a7e3256036252c60"
+      "sha256": "287dce692f78b1d4849a7b08afe7a745c911c9a244401ff5d2e4a442e89ef59f"
     },
     {
       "path": "mac/arm64/License.txt",
@@ -112,11 +112,11 @@
     },
     {
       "path": "linux/x64/7zz",
-      "sha256": "f94066e93f9a807547a3bff1021b3ec79d5ea4f57dfead018e9698182ad283b5"
+      "sha256": "8e9f57e616fb166609aef388eef3908fd9e4c319d78506e3800db75e85fb7ceb"
     },
     {
       "path": "linux/x64/7zzs",
-      "sha256": "0b58a64e71ebdf53751cd954cad1cc552c6a11ef51336bee6acafbdc54c28c1f"
+      "sha256": "2a3dded04285abc16ec784ea0f59f1656df0e37e0f99ccc0f6a5f536ffe4733b"
     },
     {
       "path": "linux/x64/License.txt",
@@ -124,11 +124,11 @@
     },
     {
       "path": "linux/ia32/7zz",
-      "sha256": "4867dc2b49519f22b49fa811971bf19eef3977ac21bcd3c4e1b6a903c1ff1ee6"
+      "sha256": "cc0f73eb3b657964ce21c6237c3fb445e7d5c1d7b11b6a26584d2636bb2335fc"
     },
     {
       "path": "linux/ia32/7zzs",
-      "sha256": "583dd3920a6cc4b95fa7e8e5598648fee38de9245944ddb056e37e888a425afa"
+      "sha256": "f95c810f8715f229cb871037ee1cb26e557c57d83cb6e24d8baf641bd425508b"
     },
     {
       "path": "linux/ia32/License.txt",
@@ -136,11 +136,11 @@
     },
     {
       "path": "linux/arm64/7zz",
-      "sha256": "798bf71d3e2c33ae098c32965b9868e1b4ae8bfaeeba9bed06d9eabceffcd1a4"
+      "sha256": "53dbe4a3aefe86321703b36f2bbaa9e6f41a09a71a235f582b95b30ab19c74f6"
     },
     {
       "path": "linux/arm64/7zzs",
-      "sha256": "265e45b5847392c0cd97a84acb6b3f9933c3e43d698fb5a2979f5e9a80c05758"
+      "sha256": "0cb4c571d1a55a465f899120045d31c513dd9abecac5248d3c3d925e9b40cb32"
     },
     {
       "path": "linux/arm64/License.txt",
@@ -148,11 +148,11 @@
     },
     {
       "path": "linux/arm/7zz",
-      "sha256": "bf128028e169d2f496f13036981cbda41679286437a3ce32efcc7fb6641ccabc"
+      "sha256": "5524ca2e8ddb94be3b4bb55c05dae33593fc92ac607a5dd9f1403ea53ac5b4df"
     },
     {
       "path": "linux/arm/7zzs",
-      "sha256": "730e2c5d7fc133c8dfa44aaa4e7ac583532baf7e81b53621fe5b778fe67ae02a"
+      "sha256": "afda3f460c94602adad5aeb6c956443ffe078642b32efcda747efba3be993363"
     },
     {
       "path": "linux/arm/License.txt",
